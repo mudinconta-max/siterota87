@@ -338,7 +338,7 @@ function beep() {
 function notifyNew(list) {
   beep();
   showToast(list.length === 1 ? "Novo pedido: " + list[0].code + " — " + list[0].customer_name : list.length + " novos pedidos");
-  if (document.hidden) document.title = "🔔 Pedido novo — " + TITLE0;
+  if (document.hidden) document.title = "" + "\u{1F514}" + " Pedido novo — " + TITLE0;
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) document.title = TITLE0; });
 window.addEventListener("focus", () => { document.title = TITLE0; });
