@@ -11,6 +11,7 @@ function h(t, a = {}, ...k) {
   return e;
 }
 const HOME_N = 8; // quantos produtos de cada categoria aparecem no início
+const ORDER_PHOTO_LINKS = true; // true: o pedido do WhatsApp leva o link da foto de cada produto (aparece como imagem no chat)
 let cats = [], prods = [], cfg = {}, cart = [], ready = false;
 try { cart = JSON.parse(localStorage.getItem("r87cart") || "[]"); } catch (e) {}
 const save = () => {
@@ -83,7 +84,7 @@ const back = () => {
 function wa(items) {
   const n = (cfg.whatsapp || "").replace(/\D/g, "");
   if (!n) { notice("WhatsApp não configurado", "O WhatsApp da loja ainda não foi configurado. Avise o responsável pela loja."); return; }
-  const base = location.origin + location.pathname, loja = (cfg.store_name || "R87 Multimarca").toUpperCase();
+  const loja = (cfg.store_name || "R87 Multimarca").toUpperCase();
   let tot = 0;
   let t = "🛍️ *NOVO PEDIDO — " + loja + "*\n\n*PRODUTOS:*\n";
   items.forEach((i) => {
@@ -91,7 +92,7 @@ function wa(items) {
     tot += sub;
     t += "\n• *" + i.name + "*\n";
     picksOf(i).forEach((k) => { t += "   " + (k.part ? k.part : "Tamanho") + ": " + k.size + "\n"; });
-    t += "   Quantidade: " + i.qty + "\n   Valor: " + brl(sub) + (i.qty > 1 ? " (" + i.qty + " x " + brl(i.price) + ")" : "") + "\n   Link: " + base + "#p=" + i.id + "\n";
+    t += "   Quantidade: " + i.qty + "\n   Valor: " + brl(sub) + (i.qty > 1 ? " (" + i.qty + " x " + brl(i.price) + ")" : "") + "\n" + (i.id ? "   Ref.: " + String(i.id).slice(0, 6).toUpperCase() + "\n" : "") + (ORDER_PHOTO_LINKS && i.img ? "   Foto: " + i.img + "\n" : "");
   });
   t += "\n*TOTAL: " + brl(tot) + "*\n━━━━━━━━━━━━━━━━━━\n✅ Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n🖤 *" + loja + "*";
   window.open("https://wa.me/" + n + "?text=" + encodeURIComponent(t), "_blank");
@@ -187,13 +188,25 @@ function viewSobre(m) {
 function viewContato(m) {
   const n = (cfg.whatsapp || "").replace(/\D/g, "");
   const ig = (cfg.instagram || "").trim().replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/^@/, "").replace(/\/$/, "");
-  const info = (t, v) => h("div", { class: "ci" }, h("b", {}, t), h("span", {}, v));
-  m.append(page("Contato", h("div", { class: "txt" },
-    cfg.address ? info("Endereço", cfg.address) : null,
-    cfg.hours ? info("Horário de atendimento", cfg.hours) : null,
-    ig ? h("div", { class: "ci" }, h("b", {}, "Instagram"), h("a", { href: "https://instagram.com/" + ig, target: "_blank", rel: "noopener" }, "@" + ig)) : null,
-    n ? h("a", { class: "gw", style: "display:block;text-align:center;text-decoration:none;box-sizing:border-box", href: "https://wa.me/" + n + "?text=" + encodeURIComponent("Olá! Vim pelo site e gostaria de atendimento."), target: "_blank", rel: "noopener" }, "Falar no WhatsApp")
-      : h("p", { class: "sub" }, "Em breve teremos nosso contato por aqui."))));
+  const ICO = {
+    wa: '<path d="M20 12a8 8 0 0 1-11.7 7L4 20l1.1-4.2A8 8 0 1 1 20 12z"/><path d="M9.5 9c0 3 2.5 5.500 5.500 5.500l1-1.300-2-1-.8.800c-.8-.4-1.500-1.100-1.900-1.900l.8-.8-1-2z"/>',
+    ig: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8"/>',
+    pin: '<path d="M12 21s7-6.200 7-11a7 7 0 1 0-14 0c0 4.800 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>',
+  };
+  const cb = (cls, ic, title, sub, href) => {
+    const a = h("a", { class: "cbtn " + cls, href, target: "_blank", rel: "noopener" });
+    a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICO[ic] + "</svg>";
+    a.append(h("span", { class: "cl" }, h("b", {}, title), sub ? h("small", {}, sub) : null));
+    return a;
+  };
+  const btns = [
+    n ? cb("wa", "wa", "Falar no WhatsApp", "Atendimento rápido", "https://wa.me/" + n + "?text=" + encodeURIComponent("Olá! Vim pelo site e gostaria de atendimento.")) : null,
+    ig ? cb("ig", "ig", "Instagram", "@" + ig, "https://instagram.com/" + ig) : null,
+    cfg.address ? cb("mp", "pin", "Como chegar", cfg.address, "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(cfg.address)) : null,
+  ].filter(Boolean);
+  m.append(page("Contato", h("div", { class: "cbox" },
+    btns.length ? btns : h("p", { class: "sub", style: "text-align:center" }, "Em breve teremos nosso contato por aqui."),
+    cfg.hours ? h("div", { class: "ci", style: "align-items:center;text-align:center;border:0" }, h("b", {}, "Horário de atendimento"), h("span", {}, cfg.hours)) : null)));
 }
 function buildNav() {
   const nav = $("#nav"), mn = $("#mn");
