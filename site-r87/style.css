@@ -173,3 +173,15 @@ body.sp-lock{overflow:hidden}
 .txt{max-width:640px;margin:0 auto 30px;font-size:15px;line-height:1.7;color:#222}
 .ci{display:flex;flex-direction:column;gap:2px;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid #eee}
 .ci b{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:#555}
+
+/* Botões da página Contato */
+.cbox{max-width:440px;margin:10px auto 30px;display:flex;flex-direction:column;gap:14px;align-items:stretch}
+.cbtn{display:flex;align-items:center;gap:16px;padding:16px 20px;border-radius:18px;text-decoration:none;color:#fff;background:#000;box-shadow:0 4px 14px rgba(0,0,0,.18);transition:transform .2s ease,box-shadow .2s ease}
+.cbtn svg{width:34px;height:34px;flex:0 0 34px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cbtn .cl{display:flex;flex-direction:column;text-align:left;min-width:0}
+.cbtn b{font-size:16px}
+.cbtn small{font-size:13px;opacity:.92;margin-top:2px;overflow-wrap:anywhere}
+.cbtn.wa{background:#25d366;color:#06260f}
+.cbtn.ig{background:linear-gradient(45deg,#833ab4,#c13584,#e1306c)}
+.cbtn:active{transform:scale(.98)}
+@media(hover:hover){.cbtn:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.28)}}
