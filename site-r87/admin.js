@@ -1,5 +1,24 @@
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
+/* Modo claro / escuro do painel (segue o aparelho, e o dono pode trocar) */
+const MQ = window.matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : MQ.matches);
+function paintTheme() {
+  const b = $("theme"), d = isDark();
+  b.innerHTML = d
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  b.setAttribute("aria-label", d ? "Mudar para o modo claro" : "Mudar para o modo escuro");
+  b.title = d ? "Modo claro" : "Modo escuro";
+}
+$("theme").addEventListener("click", () => {
+  const t = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("r87theme", t); } catch (e) {}
+  paintTheme();
+});
+if (MQ.addEventListener) MQ.addEventListener("change", paintTheme);
+paintTheme();
 function h(t, a = {}, ...k) {
   const e = document.createElement(t);
   for (const [x, v] of Object.entries(a)) {
@@ -24,32 +43,45 @@ function applyLogo(c) {
 db.from("site_settings").select("store_name,logo_url").eq("id", 1).maybeSingle().then(({ data }) => applyLogo(data));
 
 async function route(session) {
-  if (!session) { $("login").hidden = false; $("panel").hidden = true; $("who").textContent = ""; return; }
+  if (!session) { $("login").hidden = false; $("panel").hidden = true; return; }
   const { data, error } = await db.from("owners").select("user_id").eq("user_id", session.user.id).maybeSingle();
   if (error || !data) {
     await db.auth.signOut();
     $("login").hidden = false; $("panel").hidden = true;
-    $("loginMsg").textContent = error ? "Erro ao verificar permissão: " + error.message : "Esta conta não é de dono da loja.";
+    $("loginMsg").textContent = error ? "Erro ao verificar permissão: " + error.message : "Acesso negado.";
     return;
   }
-  $("login").hidden = true; $("panel").hidden = false; $("who").textContent = session.user.email;
+  $("login").hidden = true; $("panel").hidden = false;
+  try { openTab(localStorage.getItem("r87tab") || "cats"); } catch (e) { openTab("cats"); }
   await loadAll();
 }
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  let lk = {};
+  try { lk = JSON.parse(localStorage.getItem("r87lock") || "{}"); } catch (x) {}
+  if (lk.until && Date.now() < lk.until) { $("loginMsg").textContent = "Muitas tentativas. Aguarde " + Math.ceil((lk.until - Date.now()) / 1000) + " segundos."; return; }
   $("loginMsg").textContent = ""; $("loginBtn").disabled = true;
   const { data, error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("senha").value });
   $("loginBtn").disabled = false;
-  if (error) { $("loginMsg").textContent = "Não foi possível entrar: " + error.message; return; }
+  if (error) {
+    const f = (lk.fails || 0) + 1;
+    try { localStorage.setItem("r87lock", JSON.stringify(f >= 5 ? { fails: 0, until: Date.now() + 60000 } : { fails: f })); } catch (x) {}
+    $("loginMsg").textContent = "Não foi possível entrar. Confira o e-mail, a senha e a internet.";
+    return;
+  }
+  try { localStorage.removeItem("r87lock"); } catch (x) {}
   $("senha").value = "";
   await route(data.session);
 });
 $("logout").addEventListener("click", async () => { await db.auth.signOut(); await route(null); });
-document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x === b));
-  ["cats", "prods", "cfg", "orders"].forEach((t) => { $("tab-" + t).hidden = t !== b.dataset.tab; });
-  say("");
-}));
+const TABS = ["cats", "prods", "cfg", "orders"];
+function openTab(k) {
+  if (!TABS.includes(k)) k = "cats";
+  document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x.dataset.tab === k));
+  TABS.forEach((t) => { $("tab-" + t).hidden = t !== k; });
+  try { localStorage.setItem("r87tab", k); } catch (e) {}
+}
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { openTab(b.dataset.tab); say(""); }));
 
 async function loadAll() {
   const [c, p, s] = await Promise.all([
@@ -276,16 +308,55 @@ $("pf").addEventListener("submit", async (e) => {
 let orders = [], openOrder = null;
 const ST = { novo: "Novo", atendido: "Em atendimento", cancelado: "Cancelado" };
 const fmtDate = (d) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-async function loadOrders() {
+let knownIds = null, lastSig = "";
+const TITLE0 = document.title;
+const toast = h("div", { class: "toast", role: "status", "aria-live": "polite" });
+document.body.append(toast);
+let toastT = 0;
+function showToast(t) {
+  toast.textContent = t;
+  toast.classList.add("on");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => toast.classList.remove("on"), 7000);
+}
+function beep() {
+  try {
+    const A = window.AudioContext || window.webkitAudioContext, c = new A();
+    [880, 1175].forEach((f, i) => {
+      const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + i * 0.18;
+      o.frequency.value = f; o.connect(g); g.connect(c.destination);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.start(t); o.stop(t + 0.18);
+    });
+    setTimeout(() => c.close(), 800);
+  } catch (e) {}
+}
+function notifyNew(list) {
+  beep();
+  showToast(list.length === 1 ? "Novo pedido: " + list[0].code + " — " + list[0].customer_name : list.length + " novos pedidos");
+  if (document.hidden) document.title = "🔔 Pedido novo — " + TITLE0;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) document.title = TITLE0; });
+window.addEventListener("focus", () => { document.title = TITLE0; });
+async function loadOrders(silent) {
   const { data, error } = await db.from("orders").select("*").order("created_at", { ascending: false }).limit(300);
   if (error) {
+    if (silent) return;
     $("olist").textContent = "";
     $("olist").append(h("p", { class: "sub" }, "Não foi possível carregar os pedidos: " + error.message + " (o SQL da tabela de pedidos já foi rodado no Supabase?)"));
     return;
   }
-  orders = data || [];
-  renderOrders();
+  const fresh = data || [];
+  const novos = knownIds ? fresh.filter((o) => !knownIds.has(o.id)) : [];
+  knownIds = new Set(fresh.map((o) => o.id));
+  orders = fresh;
+  const sig = fresh.map((o) => o.id + o.status).join("|");
+  if (sig !== lastSig) { lastSig = sig; renderOrders(); }
+  if (novos.length) notifyNew(novos);
 }
+setInterval(() => { if (!$("panel").hidden) loadOrders(true); }, 8000);
 function renderOrders() {
   const box = $("olist");
   box.textContent = "";
@@ -314,7 +385,7 @@ function orderDetail(o) {
   d.append(h("div", { style: "font-weight:700;margin:12px 0" }, "Total: " + brl(o.total)));
   const b = h("div", { class: "r", style: "flex-wrap:wrap" });
   if (o.status !== "atendido") b.append(btn("Iniciar atendimento", "sec", () => run(db.from("orders").update({ status: "atendido" }).eq("id", o.id))));
-  b.append(btn("Entregue / finalizado", "", () => finishOrder(o, "Pedido entregue", "Marcar o pedido " + o.code + " como entregue? Ele sai da lista e não fica no histórico.", "Entregue", false)));
+  b.append(btn("Entregue", "", () => finishOrder(o, "Pedido entregue", "Marcar o pedido " + o.code + " como entregue? Ele sai da lista e não fica no histórico.", "Entregue", false)));
   b.append(btn("Cancelar pedido", "sec del", () => finishOrder(o, "Cancelar pedido", "Cancelar o pedido " + o.code + "? Ele sai da lista e não fica no histórico.", "Cancelar pedido", true)));
   d.append(b);
   return d;
