@@ -97,7 +97,7 @@ function buildMsg(items, name, code) {
     const sub = i.price * i.qty;
     tot += sub;
     t += "\n*" + (ix + 1) + ") " + clean(i.name) + "*\n";
-    picksOf(i).forEach((k) => { t += "▸ " + clean(k.part || "Tamanho") + ": " + clean(k.size) + "\n"; });
+    picksOf(i).forEach((k) => { t += "• " + clean(k.part || "Tamanho") + ": " + clean(k.size) + "\n"; });
     t += "Qtd: " + i.qty + "  •  " + brl(sub) + "\n";
   });
   t += "\n━━━━━━━━━━━━━━━━━━\n*" + fx("TOTAL") + ": " + brl(tot) + "*\n\n✅ Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n🖤 *" + loja + "*";
@@ -233,9 +233,9 @@ function viewContato(m) {
     return a;
   };
   const btns = [
-    n ? cb("wa", "wa", "Falar no WhatsApp", "Atendimento rápido", "https://wa.me/" + n + "?text=" + encodeURIComponent("Olá! Vim pelo site e gostaria de atendimento.")) : null,
-    ig ? cb("ig", "ig", "Instagram", "@" + ig, "https://instagram.com/" + ig) : null,
-    cfg.address ? cb("mp", "pin", "Como chegar", cfg.address, "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(cfg.address)) : null,
+    n ? cb("wa", "wa", "Falar no WhatsApp", "", "https://wa.me/" + n + "?text=" + encodeURIComponent("Olá! Vim pelo site e gostaria de atendimento.")) : null,
+    ig ? cb("ig", "ig", "Instagram", "", "https://instagram.com/" + ig) : null,
+    cfg.address ? cb("mp", "pin", "Como chegar", "", "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(cfg.address)) : null,
   ].filter(Boolean);
   m.append(page("Contato", h("div", { class: "cbox" },
     btns.length ? btns : h("p", { class: "sub", style: "text-align:center" }, "Em breve teremos nosso contato por aqui."),
@@ -292,7 +292,7 @@ window.addEventListener("hashchange", () => {
   save();
   const [c, p, s] = await Promise.all([
     db.from("categories").select("*").eq("visible", true).order("position").order("created_at"),
-    db.from("products").select("*").eq("visible", true).order("created_at", { ascending: false }),
+    db.from("products").select("*").eq("visible", true).order("position").order("created_at", { ascending: false }),
     db.from("site_settings").select("*").eq("id", 1).maybeSingle(),
   ]);
   const err = c.error || p.error || s.error;
