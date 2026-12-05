@@ -47,7 +47,7 @@ $("loginForm").addEventListener("submit", async (e) => {
 $("logout").addEventListener("click", async () => { await db.auth.signOut(); await route(null); });
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x === b));
-  ["cats", "prods", "cfg"].forEach((t) => { $("tab-" + t).hidden = t !== b.dataset.tab; });
+  ["cats", "prods", "cfg", "orders"].forEach((t) => { $("tab-" + t).hidden = t !== b.dataset.tab; });
   say("");
 }));
 
@@ -60,7 +60,7 @@ async function loadAll() {
   const err = c.error || p.error || s.error;
   if (err) { say("Erro ao carregar: " + err.message); return; }
   cats = c.data; prods = p.data; cfg = s.data || {}; applyLogo(cfg);
-  renderCats(); renderProds(); fillCfg();
+  renderCats(); renderProds(); fillCfg(); loadOrders();
 }
 async function run(q, okMsg) {
   const { error } = await q;
@@ -254,6 +254,51 @@ $("pf").addEventListener("submit", async (e) => {
   } catch (x) { say("Erro: " + x.message); }
   $("pbtn").disabled = false;
 });
+
+/* Pedidos */
+let orders = [], openOrder = null;
+const ST = { novo: "Novo", atendido: "Atendido", cancelado: "Cancelado" };
+const fmtDate = (d) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+async function loadOrders() {
+  const { data, error } = await db.from("orders").select("*").order("created_at", { ascending: false }).limit(300);
+  if (error) {
+    $("olist").textContent = "";
+    $("olist").append(h("p", { class: "sub" }, "Não foi possível carregar os pedidos: " + error.message + " (o SQL da tabela de pedidos já foi rodado no Supabase?)"));
+    return;
+  }
+  orders = data || [];
+  renderOrders();
+}
+function renderOrders() {
+  const box = $("olist");
+  box.textContent = "";
+  const q = $("osearch").value.trim().toLowerCase();
+  const list = orders.filter((o) => !q || o.code.toLowerCase().includes(q) || o.customer_name.toLowerCase().includes(q));
+  if (!list.length) { box.append(h("p", { class: "sub" }, orders.length ? "Nenhum pedido encontrado." : "Nenhum pedido ainda.")); return; }
+  list.forEach((o) => {
+    const open = openOrder === o.id;
+    box.append(h("div", { class: "row" + (o.status === "cancelado" ? " off" : "") + (open ? " opn" : "") },
+      h("div", { class: "l" }, h("div", {}, h("b", {}, o.code), h("div", { class: "sub", style: "margin:0" }, fmtDate(o.created_at) + " · " + o.customer_name)), h("span", { class: "tag" }, ST[o.status] || o.status)),
+      h("div", { class: "r" }, h("b", {}, brl(o.total)), btn(open ? "Fechar" : "Ver pedido", "sec", () => { openOrder = open ? null : o.id; renderOrders(); }))));
+    if (open) box.append(orderDetail(o));
+  });
+}
+function orderDetail(o) {
+  const d = h("div", { class: "od" });
+  (o.items || []).forEach((i) => d.append(h("div", { class: "oi" },
+    i.img ? h("img", { class: "th", src: i.img, alt: "" }) : h("div", { class: "th" }),
+    h("div", {}, h("b", {}, i.name), ...(i.picks || []).map((k) => h("div", { class: "sub", style: "margin:0" }, (k.part || "Tamanho") + ": " + k.size)),
+      h("div", { class: "sub", style: "margin:0" }, "Qtd: " + i.qty + " · " + brl(i.price * i.qty))))));
+  d.append(h("div", { style: "font-weight:700;margin:12px 0" }, "Total: " + brl(o.total)));
+  const b = h("div", { class: "r", style: "flex-wrap:wrap" });
+  if (o.status !== "atendido") b.append(btn("Marcar atendido", "sec", () => run(db.from("orders").update({ status: "atendido" }).eq("id", o.id))));
+  if (o.status !== "cancelado") b.append(btn("Cancelar pedido", "sec del", () => run(db.from("orders").update({ status: "cancelado" }).eq("id", o.id))));
+  if (o.status !== "novo") b.append(btn("Reabrir", "sec", () => run(db.from("orders").update({ status: "novo" }).eq("id", o.id))));
+  b.append(btn("Excluir", "sec del", () => askConfirm("Excluir pedido", 'Excluir o pedido ' + o.code + '? Isso não pode ser desfeito.', "Excluir", true).then((ok) => { if (ok) run(db.from("orders").delete().eq("id", o.id)); })));
+  d.append(b);
+  return d;
+}
+$("osearch").addEventListener("input", renderOrders);
 
 /* Configurações */
 function fillCfg() {
