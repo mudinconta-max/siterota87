@@ -301,3 +301,8 @@ html[data-theme="dark"] .bk:hover{background:#f2f2f2;color:#111}
 html[data-theme="dark"] .row:hover{border-color:#bbb}
 html[data-theme="dark"] .btn:hover:not(:disabled){box-shadow:0 6px 16px rgba(0,0,0,.6)}
 }
+
+/* Setas das categorias na lista de produtos */
+.gh2{display:flex;align-items:center;gap:12px;margin:24px 0 10px}
+.gh2 .gh{margin:0}
+.mv.h{flex-direction:row}
