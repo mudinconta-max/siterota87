@@ -173,11 +173,13 @@ async function up(file, keep) {
 function renderProds() {
   const l = $("plist");
   l.textContent = "";
-  if (!prods.length) { l.append(h("p", { class: "sub" }, "Nenhum produto ainda.")); return; }
-  cats.forEach((c) => {
+  if (!prods.length) l.append(h("p", { class: "sub" }, "Nenhum produto ainda."));
+  cats.forEach((c, ci) => {
     const same = prods.filter((p) => p.category_id === c.id);
-    if (!same.length) return;
-    l.append(h("h3", { class: "gh" }, c.name + " (" + same.length + ")"));
+    const cu = btn("▲", "", () => move(ci, -1), "Subir a categoria " + c.name); cu.disabled = ci === 0;
+    const cd = btn("▼", "", () => move(ci, 1), "Descer a categoria " + c.name); cd.disabled = ci === cats.length - 1;
+    l.append(h("div", { class: "gh2" }, h("div", { class: "mv h" }, cu, cd), h("h3", { class: "gh" }, c.name + " (" + same.length + ")")));
+    if (!same.length) { l.append(h("p", { class: "sub", style: "margin:0 0 8px" }, "Nenhum produto nesta categoria.")); return; }
     same.forEach((p, i) => {
       const up = btn("▲", "", () => moveProd(c.id, i, -1), "Subir " + p.name); up.disabled = i === 0;
       const dn = btn("▼", "", () => moveProd(c.id, i, 1), "Descer " + p.name); dn.disabled = i === same.length - 1;
