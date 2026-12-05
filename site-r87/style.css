@@ -185,3 +185,8 @@ body.sp-lock{overflow:hidden}
 .cbtn.ig{background:linear-gradient(45deg,#833ab4,#c13584,#e1306c)}
 .cbtn:active{transform:scale(.98)}
 @media(hover:hover){.cbtn:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.28)}}
+
+/* Pedidos */
+.row.opn{border-radius:14px 14px 0 0;margin-bottom:0}
+.od{border:1px solid #e5e5e5;border-top:0;border-radius:0 0 14px 14px;padding:14px 18px;margin-bottom:12px;background:#fafafa}
+.oi{display:flex;gap:12px;align-items:center;margin-bottom:10px}
