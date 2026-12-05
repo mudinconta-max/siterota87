@@ -1,0 +1,285 @@
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (id) => document.getElementById(id);
+function h(t, a = {}, ...k) {
+  const e = document.createElement(t);
+  for (const [x, v] of Object.entries(a)) {
+    if (x.startsWith("on")) e.addEventListener(x.slice(2), v);
+    else e.setAttribute(x, v);
+  }
+  e.append(...k.flat().filter((c) => c != null && c !== false));
+  return e;
+}
+let cats = [], prods = [], cfg = {}, editing = null, photos = [], removed = [];
+const say = (t, ok) => { const m = $("msg"); m.textContent = t || ""; m.className = "msg " + (t ? (ok ? "ok" : "err") : ""); };
+const num = (v) => parseFloat(String(v).trim().replace(/\./g, "").replace(",", "."));
+const brl = (n) => "R$ " + Number(n).toFixed(2).replace(".", ",");
+const btn = (text, cls, fn, label) => h("button", { type: "button", class: "btn " + cls, onclick: fn, ...(label ? { "aria-label": label } : {}) }, text);
+
+function applyLogo(c) {
+  if (!c || !c.logo_url) return;
+  const lg = $("logo");
+  lg.textContent = "";
+  lg.append(h("img", { src: c.logo_url, alt: c.store_name || "Logo", style: "height:44px" }));
+}
+db.from("site_settings").select("store_name,logo_url").eq("id", 1).maybeSingle().then(({ data }) => applyLogo(data));
+
+async function route(session) {
+  if (!session) { $("login").hidden = false; $("panel").hidden = true; $("who").textContent = ""; return; }
+  const { data, error } = await db.from("owners").select("user_id").eq("user_id", session.user.id).maybeSingle();
+  if (error || !data) {
+    await db.auth.signOut();
+    $("login").hidden = false; $("panel").hidden = true;
+    $("loginMsg").textContent = error ? "Erro ao verificar permissão: " + error.message : "Esta conta não é de dono da loja.";
+    return;
+  }
+  $("login").hidden = true; $("panel").hidden = false; $("who").textContent = session.user.email;
+  await loadAll();
+}
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("loginMsg").textContent = ""; $("loginBtn").disabled = true;
+  const { data, error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("senha").value });
+  $("loginBtn").disabled = false;
+  if (error) { $("loginMsg").textContent = "Não foi possível entrar: " + error.message; return; }
+  $("senha").value = "";
+  await route(data.session);
+});
+$("logout").addEventListener("click", async () => { await db.auth.signOut(); await route(null); });
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x === b));
+  ["cats", "prods", "cfg"].forEach((t) => { $("tab-" + t).hidden = t !== b.dataset.tab; });
+  say("");
+}));
+
+async function loadAll() {
+  const [c, p, s] = await Promise.all([
+    db.from("categories").select("*").order("position").order("created_at"),
+    db.from("products").select("*").order("created_at", { ascending: false }),
+    db.from("site_settings").select("*").eq("id", 1).maybeSingle(),
+  ]);
+  const err = c.error || p.error || s.error;
+  if (err) { say("Erro ao carregar: " + err.message); return; }
+  cats = c.data; prods = p.data; cfg = s.data || {}; applyLogo(cfg);
+  renderCats(); renderProds(); fillCfg();
+}
+async function run(q, okMsg) {
+  const { error } = await q;
+  if (error) say("Erro: " + error.message); else if (okMsg) say(okMsg, true);
+  await loadAll();
+}
+
+/* Categorias */
+function renderCats() {
+  const list = $("list");
+  list.textContent = "";
+  $("pcat").textContent = "";
+  cats.forEach((c) => $("pcat").append(h("option", { value: c.id }, c.name)));
+  if (!cats.length) { list.append(h("p", { class: "sub" }, "Nenhuma categoria ainda. Adicione a primeira acima.")); return; }
+  cats.forEach((c, i) => {
+    const up = btn("▲", "", () => move(i, -1), "Subir " + c.name); up.disabled = i === 0;
+    const dn = btn("▼", "", () => move(i, 1), "Descer " + c.name); dn.disabled = i === cats.length - 1;
+    const ck = h("input", { type: "checkbox" }); ck.checked = c.visible;
+    ck.addEventListener("change", () => run(db.from("categories").update({ visible: ck.checked }).eq("id", c.id)));
+    list.append(h("div", { class: "row" + (c.visible ? "" : " off") },
+      h("div", { class: "l" }, h("div", { class: "mv" }, up, dn), h("b", {}, c.name), c.is_promo ? h("span", { class: "tag" }, "Promoção") : null),
+      h("div", { class: "r" }, h("label", { class: "ck", style: "margin:0;font-size:13px" }, ck, "Visível"),
+        btn("Editar", "sec", () => askText("Renomear categoria", "Novo nome da categoria", c.name).then((n) => { if (n && n.trim() && n.trim() !== c.name) run(db.from("categories").update({ name: n.trim() }).eq("id", c.id)); })),
+        btn("Excluir", "sec del", () => askConfirm("Excluir categoria", 'Excluir "' + c.name + '"? Os produtos dentro dela também serão excluídos.', "Excluir", true).then((ok) => { if (ok) run(db.from("categories").delete().eq("id", c.id)); })))));
+  });
+}
+$("addForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("newName").value.trim();
+  if (!name) return;
+  say("");
+  const { error } = await db.from("categories").insert({ name, is_promo: $("newPromo").checked, position: cats.length });
+  if (error) { say("Erro ao adicionar: " + error.message); return; }
+  $("newName").value = ""; $("newPromo").checked = false;
+  say("Categoria adicionada.", true);
+  await loadAll();
+});
+async function move(i, d) {
+  const j = i + d;
+  if (j < 0 || j >= cats.length) return;
+  const arr = cats.slice();
+  [arr[i], arr[j]] = [arr[j], arr[i]];
+  const ch = arr.map((c, idx) => ({ c, idx })).filter(({ c, idx }) => c.position !== idx);
+  const rs = await Promise.all(ch.map(({ c, idx }) => db.from("categories").update({ position: idx }).eq("id", c.id)));
+  const f = rs.find((r) => r.error);
+  if (f) say("Erro ao mudar a ordem: " + f.error.message);
+  await loadAll();
+}
+
+/* Fotos */
+/* Reduz fotos grandes (celular) antes de enviar: site mais rápido */
+async function shrink(file) {
+  if (file.size < 600 * 1024 || !/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const s = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    return blob ? new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch (e) { return file; }
+}
+async function rmFiles(urls) {
+  const paths = (urls || []).map((u) => (u.split("/product-images/")[1] || "")).filter(Boolean).map(decodeURIComponent);
+  if (paths.length) await db.storage.from("product-images").remove(paths);
+}
+async function up(file, keep) {
+  if (!keep) file = await shrink(file);
+  const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext;
+  const { error } = await db.storage.from("product-images").upload(path, file, { contentType: file.type });
+  if (error) throw error;
+  return db.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+}
+
+/* Produtos */
+function renderProds() {
+  const l = $("plist");
+  l.textContent = "";
+  if (!prods.length) { l.append(h("p", { class: "sub" }, "Nenhum produto ainda.")); return; }
+  prods.forEach((p) => {
+    const cat = cats.find((c) => c.id === p.category_id);
+    const ck = h("input", { type: "checkbox" }); ck.checked = p.visible;
+    ck.addEventListener("change", () => run(db.from("products").update({ visible: ck.checked }).eq("id", p.id)));
+    l.append(h("div", { class: "row" + (p.visible ? "" : " off") },
+      h("div", { class: "l" }, p.image_urls[0] ? h("img", { class: "th", src: p.image_urls[0], alt: "" }) : h("div", { class: "th" }),
+        h("div", {}, h("b", {}, p.name), h("div", { class: "sub", style: "margin:0" }, (cat ? cat.name : "Sem categoria") + " · " + brl(p.price)))),
+      h("div", { class: "r" }, h("label", { class: "ck", style: "margin:0;font-size:13px" }, ck, "Visível"),
+        btn("Editar", "sec", () => startEdit(p)),
+        btn("Excluir", "sec del", () => delProd(p)))));
+  });
+}
+function resetForm() { editing = null; photos = []; removed = []; renderPhotos(); pieces = [{ name: "", sizes: "" }]; renderPieces(); $("pf").reset(); $("pbtn").textContent = "Adicionar produto"; $("pcancel").hidden = true; }
+function startEdit(p) {
+  editing = p; photos = p.image_urls.map((url) => ({ url })); removed = []; renderPhotos();
+  $("pcat").value = p.category_id; $("pname").value = p.name;
+  $("pprice").value = String(p.price).replace(".", ","); $("pold").value = p.old_price != null ? String(p.old_price).replace(".", ",") : "";
+  pieces = (Array.isArray(p.parts) && p.parts.length ? p.parts : [{ name: "", sizes: p.sizes || [] }]).map((x) => ({ name: x.name || "", sizes: (x.sizes || []).join(", ") })); renderPieces(); $("pdesc").value = p.description || "";
+  $("pbtn").textContent = "Salvar alterações"; $("pcancel").hidden = false;
+  $("pf").scrollIntoView({ behavior: "smooth" });
+  say("Editando. Use os ícones nas fotos para trocar, remover ou escolher a principal.", true);
+}
+const IC = {
+  swap: '<path d="M20 11a8 8 0 0 0-14-4M4 4v4h4M4 13a8 8 0 0 0 14 4M20 20v-4h-4"/>',
+  del: '<path d="M6 6l12 12M18 6L6 18"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+function ib(cls, name, label, fn) {
+  const b = h("button", { type: "button", class: "ib " + cls, "aria-label": label, title: label, onclick: fn });
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[name] + "</svg>";
+  return b;
+}
+function swapPhoto(i) {
+  const f = document.createElement("input");
+  f.type = "file"; f.accept = "image/*";
+  f.onchange = () => {
+    const file = f.files[0];
+    if (!file) return;
+    if (photos[i].url) removed.push(photos[i].url);
+    photos[i] = { file, prev: URL.createObjectURL(file) };
+    renderPhotos();
+  };
+  f.click();
+}
+function renderPhotos() {
+  const box = $("pphotos");
+  box.textContent = "";
+  photos.forEach((it, i) => box.append(h("div", { class: "ph" },
+    h("img", { src: it.prev || it.url, alt: "Foto " + (i + 1) }),
+    ib("m", "swap", "Trocar esta foto", () => swapPhoto(i)),
+    ib("t", "del", "Remover esta foto", () => { const x = photos.splice(i, 1)[0]; if (x.url) removed.push(x.url); renderPhotos(); }),
+    i === 0 ? h("span", { class: "bdg" }, "Principal") : ib("s", "star", "Tornar principal", () => { photos.unshift(photos.splice(i, 1)[0]); renderPhotos(); }))));
+  const add = h("button", { type: "button", class: "addph", onclick: () => $("pfiles").click() }, h("span", {}, "Adicionar fotos"));
+  add.prepend(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "svg"), {}));
+  add.firstChild.setAttribute("viewBox", "0 0 24 24");
+  add.firstChild.innerHTML = IC.plus;
+  box.append(add);
+}
+$("pfiles").addEventListener("change", (e) => {
+  for (const f of e.target.files) photos.push({ file: f, prev: URL.createObjectURL(f) });
+  e.target.value = "";
+  renderPhotos();
+});
+renderPhotos();
+async function delProd(p) {
+  if (!(await askConfirm("Excluir produto", 'Excluir "' + p.name + '"? As fotos dele também serão apagadas.', "Excluir", true))) return;
+  const { error } = await db.from("products").delete().eq("id", p.id);
+  if (error) say("Erro: " + error.message); else await rmFiles(p.image_urls);
+  await loadAll();
+}
+const NAMES = ["Camisa", "Calça", "Tênis", "Bermuda"];
+let pieces = [{ name: "", sizes: "" }];
+function renderPieces() {
+  const box = $("pparts");
+  box.textContent = "";
+  pieces.forEach((pc, i) => {
+    const nm = h("input", { type: "text", maxlength: "40", placeholder: "Nome da peça (ex.: Camisa). Pode ficar vazio em produto simples", "aria-label": "Nome da peça " + (i + 1) });
+    const sz = h("input", { type: "text", placeholder: "Tamanhos separados por vírgula (ex.: P, M, G)", "aria-label": "Tamanhos da peça " + (i + 1) });
+    nm.value = pc.name; sz.value = pc.sizes;
+    nm.addEventListener("input", () => { pc.name = nm.value; });
+    sz.addEventListener("input", () => { pc.sizes = sz.value; });
+    const pre = h("div", { class: "pre" }, h("span", {}, "Escolher peça:"),
+      NAMES.map((k) => btn(k, "sec", () => { nm.value = pc.name = k; sz.focus(); })));
+    box.append(h("div", { class: "pc" }, nm, sz, pre, pieces.length > 1 ? btn("Remover peça", "sec del", () => { pieces.splice(i, 1); renderPieces(); }) : null));
+  });
+}
+$("paddpart").addEventListener("click", () => { pieces.push({ name: "", sizes: "" }); renderPieces(); });
+renderPieces();
+$("pcancel").addEventListener("click", () => { resetForm(); say(""); });
+$("pf").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  say(""); $("pbtn").disabled = true;
+  try {
+    if (!cats.length) throw new Error("Crie uma categoria primeiro.");
+    const urls = [];
+    for (const it of photos) urls.push(it.url || await up(it.file));
+    const parts = pieces.map((x) => ({ name: x.name.trim(), sizes: x.sizes.split(",").map((s) => s.trim()).filter(Boolean) })).filter((x) => x.name || x.sizes.length);
+    if (parts.length > 1 && parts.some((x) => !x.name)) throw new Error("Dê um nome para cada peça do kit (ex.: Camisa, Calça).");
+    const row = {
+      category_id: $("pcat").value, name: $("pname").value.trim(), price: num($("pprice").value),
+      old_price: $("pold").value.trim() ? num($("pold").value) : null,
+      sizes: parts.length === 1 ? parts[0].sizes : [], parts,
+      description: $("pdesc").value.trim() || null, image_urls: urls,
+    };
+    if (isNaN(row.price) || (row.old_price !== null && isNaN(row.old_price))) throw new Error("Preço inválido.");
+    const r = editing ? await db.from("products").update(row).eq("id", editing.id) : await db.from("products").insert({ ...row, position: prods.length });
+    if (r.error) throw r.error;
+    const gone = removed.slice(); resetForm(); await rmFiles(gone); say("Produto salvo.", true); await loadAll();
+  } catch (x) { say("Erro: " + x.message); }
+  $("pbtn").disabled = false;
+});
+
+/* Configurações */
+function fillCfg() {
+  $("cname").value = cfg.store_name || ""; $("cwa").value = cfg.whatsapp || ""; $("ccnpj").value = cfg.cnpj || "";
+  $("cdev").value = cfg.developer_name || ""; $("cdevwa").value = cfg.developer_whatsapp || "";
+  $("cabout").value = cfg.about_text || ""; $("caddr").value = cfg.address || ""; $("chours").value = cfg.hours || ""; $("cig").value = cfg.instagram || "";
+}
+$("cf").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  say(""); $("cbtn").disabled = true;
+  try {
+    const row = {
+      store_name: $("cname").value.trim() || "R87 Multimarca", whatsapp: $("cwa").value.replace(/\D/g, "") || null,
+      cnpj: $("ccnpj").value.trim() || null, developer_name: $("cdev").value.trim() || null,
+      developer_whatsapp: $("cdevwa").value.replace(/\D/g, "") || null,
+      about_text: $("cabout").value.trim() || null, address: $("caddr").value.trim() || null,
+      hours: $("chours").value.trim() || null, instagram: $("cig").value.trim() || null,
+    };
+    if ($("clogo").files[0]) row.logo_url = await up($("clogo").files[0], true);
+    if ($("cbanner").files[0]) row.banner_url = await up($("cbanner").files[0]);
+    const { error } = await db.from("site_settings").update(row).eq("id", 1);
+    if (error) throw error;
+    $("clogo").value = ""; $("cbanner").value = "";
+    say("Configurações salvas.", true); await loadAll();
+  } catch (x) { say("Erro: " + x.message); }
+  $("cbtn").disabled = false;
+});
+
+(async () => { const { data } = await db.auth.getSession(); await route(data.session); })();

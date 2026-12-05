@@ -1,0 +1,25 @@
+R87 MULTIMARCA - COMO PUBLICAR E ENTREGAR AO DONO
+
+1) ANTES DE PUBLICAR (rodar uma vez no SQL Editor do Supabase)
+   alter table public.products add column if not exists parts jsonb not null default '[]'::jsonb;
+   alter table public.site_settings
+     add column if not exists about_text text, add column if not exists address text,
+     add column if not exists hours text, add column if not exists instagram text;
+
+2) PUBLICAR NO DOMINIO DA LOJA (sem "vercel.app")
+   - Compre o dominio (ex.: nomedaloja.com.br no Registro.br).
+   - Crie conta gratuita no Netlify, Cloudflare Pages ou Vercel e envie a PASTA do site
+     (todos os arquivos juntos: index.html, admin.html, *.js, style.css, logo-entrada.png).
+   - Na hospedagem, abra "Domains / Domínios" > adicionar domínio próprio e siga as
+     instruções de DNS. O endereço do painel será nomedaloja.com/admin.html
+
+3) TROCAR O E-MAIL DE TESTE PELO E-MAIL DO DONO (Supabase)
+   a. Authentication > Users > Add user: e-mail do dono + senha, marcar "Auto confirm".
+   b. Copiar o ID (UUID) do novo usuario e rodar no SQL Editor:
+        insert into public.owners (user_id) values ('ID_DO_NOVO_USUARIO');
+   c. Excluir o usuario de teste em Authentication > Users (a linha dele em "owners"
+      some junto).
+   d. Conferir que a criação de novos usuários (signups) continua DESLIGADA.
+
+4) NUNCA colocar no site chave "sb_secret_" ou "service_role". A chave "publishable"
+   que está no config.js é pública e segura.
