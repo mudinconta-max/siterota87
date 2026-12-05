@@ -6,11 +6,12 @@
 <meta name="color-scheme" content="light dark">
 <title>R87 Multimarca</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <noscript><style>#intro{display:none}</style></noscript>
 <div id="intro" aria-hidden="true"><div id="introLogo"></div><div class="sp-bar"><span></span></div></div>
+<script>setTimeout(function(){var e=document.getElementById("intro");if(e)e.style.display="none";document.body.classList.remove("sp-lock")},9000)</script>
 <header class="hd">
   <a class="lg" id="logo" href="#"><b>R87</b><i>MULTIMARCA</i></a>
   <nav class="nv" id="nav" aria-label="Menu principal"></nav>
@@ -23,9 +24,9 @@
 <main id="main"></main>
 <footer class="ft" id="ft"></footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js"></script>
-<script src="dialog.js"></script>
+<script src="config.js?v=3"></script>
+<script src="dialog.js?v=3"></script>
 <script>if(typeof supabase==='undefined'||typeof SUPABASE_URL==='undefined'){document.body.insertAdjacentHTML('afterbegin','<p style="padding:20px;color:#b00020">Erro: não carreguei a biblioteca do Supabase ou o config.js. Confira se todos os arquivos estão na mesma pasta e se há internet.</p>')}</script>
-<script src="loja.js"></script>
+<script src="loja.js?v=3"></script>
 </body>
 </html>
