@@ -103,6 +103,12 @@ function buildMsg(items, name, code) {
   t += "\n━━━━━━━━━━━━━━━━━━\n*" + fx("TOTAL") + ": " + brl(tot) + "*\n\n✅ Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n🖤 *" + loja + "*";
   return t;
 }
+function buildShort(items, name, code) {
+  const loja = clean(cfg.store_name || "R87 Multimarca").toUpperCase(), d = new Date();
+  const pecas = items.reduce((s, i) => s + i.qty * Math.max(1, picksOf(i).length), 0);
+  const tot = items.reduce((s, i) => s + i.price * i.qty, 0);
+  return "🛍️ *" + fx("NOVO PEDIDO") + "*\n🔖 " + "Pedido nº *" + code + "*\n👤 *" + clean(name) + "*\n🕒 " + d.toLocaleDateString("pt-BR") + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "\n📦 " + pecas + (pecas === 1 ? " peça" : " peças") + "  •  💰 *" + brl(tot) + "*\n\n✅ Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n🖤 *" + loja + "*";
+}
 const savedName = () => { try { return localStorage.getItem("r87name") || ""; } catch (e) { return ""; } };
 const askName = () => dlg({ title: "Seu nome", text: "Para enviar o pedido, informe seu nome.", input: { label: "Seu nome", value: savedName() }, ok: "Enviar pedido" });
 async function checkout(items, name, fromCart) {
@@ -121,7 +127,7 @@ async function checkout(items, name, fromCart) {
       if (!r.error) saved = true; else if (r.error.code === "23505") code = orderCode(); else break;
     }
   } catch (e) {}
-  const url = "https://wa.me/" + n + "?text=" + encodeURIComponent(buildMsg(items, name, code));
+  const url = "https://wa.me/" + n + "?text=" + encodeURIComponent((saved ? buildShort : buildMsg)(items, name, code));
   if (w) w.location.href = url; else location.href = url;
   if (fromCart) { cart = []; save(); render(); }
   notice("Pedido enviado", "Seu pedido nº " + code + (saved ? " foi registrado." : " foi preparado.") + " Conclua o envio na conversa do WhatsApp.");
