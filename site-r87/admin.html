@@ -83,30 +83,46 @@
     </div>
 
     <div id="tab-cfg" hidden>
-      <form class="add" id="cf">
-        <label for="cname" style="margin-top:0">Nome da loja</label>
-        <input id="cname" type="text">
-        <label for="cwa">WhatsApp da loja (com DDD, só números. Ex.: 5584999999999)</label>
-        <input id="cwa" type="text" inputmode="numeric">
-        <label for="ccnpj">CNPJ</label>
-        <input id="ccnpj" type="text">
-        <label for="cdev">Rodapé: nome em "Desenvolvido por"</label>
-        <input id="cdev" type="text">
-        <label for="cdevwa">Rodapé: WhatsApp do desenvolvedor (só números)</label>
-        <input id="cdevwa" type="text" inputmode="numeric">
-        <label for="cabout">Texto da página "Sobre" (parágrafos separados por linha em branco)</label>
-        <textarea id="cabout" rows="5"></textarea>
-        <label for="caddr">Endereço (página "Contato")</label>
-        <input id="caddr" type="text">
-        <label for="chours">Horário de atendimento</label>
-        <input id="chours" type="text" placeholder="Ex.: Seg a Sáb, 9h às 18h">
-        <label for="cig">Instagram (ex.: @r87multimarca)</label>
-        <input id="cig" type="text">
-        <label for="clogo">Logo (opcional, troca a atual)</label>
-        <input id="clogo" type="file" accept="image/*">
-        <label for="cbanner">Banner (opcional, troca o atual)</label>
-        <input id="cbanner" type="file" accept="image/*">
-        <div style="margin-top:16px"><button class="btn" id="cbtn" type="submit">Salvar configurações</button></div>
+      <form id="cf">
+        <section class="card">
+          <h2>Aparência</h2>
+          <p class="hint">Logo: PNG com fundo transparente e letras claras (o topo da loja é preto). Banner: imagem larga, de preferência 1920 x 600.</p>
+          <div class="up2">
+            <div class="upb"><b>Logo</b><div class="prev" id="plogo">Sem logo</div><label class="btn sec" for="clogo">Escolher logo</label><input id="clogo" type="file" accept="image/*" hidden></div>
+            <div class="upb"><b>Banner</b><div class="prev ban" id="pban">Sem banner</div><label class="btn sec" for="cbanner">Escolher banner</label><input id="cbanner" type="file" accept="image/*" hidden></div>
+          </div>
+        </section>
+        <section class="card">
+          <h2>Dados da loja</h2>
+          <label for="cname">Nome da loja</label>
+          <input id="cname" type="text">
+          <label for="cwa">WhatsApp da loja (com DDD, só números. Ex.: 5584999999999)</label>
+          <input id="cwa" type="text" inputmode="numeric">
+          <label for="ccnpj">CNPJ</label>
+          <input id="ccnpj" type="text">
+        </section>
+        <section class="card">
+          <h2>Página Contato</h2>
+          <label for="caddr">Endereço (abre no Google Maps)</label>
+          <input id="caddr" type="text">
+          <label for="cig">Instagram (ex.: @r87multimarca)</label>
+          <input id="cig" type="text">
+          <label for="chours">Horário de atendimento</label>
+          <input id="chours" type="text" placeholder="Ex.: Seg a Sáb, 9h às 18h">
+        </section>
+        <section class="card">
+          <h2>Página Sobre</h2>
+          <label for="cabout">Texto (parágrafos separados por linha em branco)</label>
+          <textarea id="cabout" rows="5"></textarea>
+        </section>
+        <section class="card">
+          <h2>Rodapé "Desenvolvido por"</h2>
+          <label for="cdev">Nome</label>
+          <input id="cdev" type="text">
+          <label for="cdevwa">WhatsApp (só números)</label>
+          <input id="cdevwa" type="text" inputmode="numeric">
+        </section>
+        <button class="btn" id="cbtn" type="submit">Salvar configurações</button>
       </form>
     </div>
   </section>
