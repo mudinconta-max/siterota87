@@ -80,6 +80,8 @@ const back = () => {
   return h("div", { style: "text-align:left" }, b);
 };
 
+/* Emojis montados por código (o arquivo fica só com texto simples, sem risco de quebrar na hospedagem) */
+const EM = { bag: "\u{1F6CD}\uFE0F", tag: "\u{1F516}", user: "\u{1F464}", clock: "\u{1F552}", box: "\u{1F4E6}", money: "\u{1F4B0}", ok: "\u2705", heart: "\u{1F5A4}" };
 const fx = (s) => [...s].map((ch) => { const c = ch.charCodeAt(0); return c >= 65 && c <= 90 ? String.fromCodePoint(0x1D400 + c - 65) : c >= 97 && c <= 122 ? String.fromCodePoint(0x1D41A + c - 97) : c >= 48 && c <= 57 ? String.fromCodePoint(0x1D7CE + c - 48) : ch; }).join("");
 const clean = (s) => String(s).replace(/[*_~`]/g, "").trim();
 function orderCode() {
@@ -92,7 +94,7 @@ function orderCode() {
 function buildMsg(items, name, code) {
   const loja = clean(cfg.store_name || "R87 Multimarca").toUpperCase(), d = new Date();
   let tot = 0;
-  let t = "🛍️ *" + fx("NOVO PEDIDO") + "* — *" + loja + "*\n" + fx("Pedido") + " nº *" + code + "*\n" + fx("Data") + ": " + d.toLocaleDateString("pt-BR") + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "\n" + fx("Cliente") + ": *" + clean(name) + "*\n━━━━━━━━━━━━━━━━━━\n";
+  let t = "" + EM.bag + " *" + fx("NOVO PEDIDO") + "* — *" + loja + "*\n" + fx("Pedido") + " nº *" + code + "*\n" + fx("Data") + ": " + d.toLocaleDateString("pt-BR") + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "\n" + fx("Cliente") + ": *" + clean(name) + "*\n" + "\u2501".repeat(18) + "\n";
   items.forEach((i, ix) => {
     const sub = i.price * i.qty;
     tot += sub;
@@ -100,14 +102,14 @@ function buildMsg(items, name, code) {
     picksOf(i).forEach((k) => { t += "• " + clean(k.part || "Tamanho") + ": " + clean(k.size) + "\n"; });
     t += "Qtd: " + i.qty + "  •  " + brl(sub) + "\n";
   });
-  t += "\n━━━━━━━━━━━━━━━━━━\n*" + fx("TOTAL") + ": " + brl(tot) + "*\n\n✅ Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n🖤 *" + loja + "*";
+  t += "\n" + "\u2501".repeat(18) + "\n*" + fx("TOTAL") + ": " + brl(tot) + "*\n\n" + EM.ok + " Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n" + EM.heart + " *" + loja + "*";
   return t;
 }
 function buildShort(items, name, code) {
   const loja = clean(cfg.store_name || "R87 Multimarca").toUpperCase(), d = new Date();
   const pecas = items.reduce((s, i) => s + i.qty * Math.max(1, picksOf(i).length), 0);
   const tot = items.reduce((s, i) => s + i.price * i.qty, 0);
-  return "🛍️ *" + fx("NOVO PEDIDO") + "*\n🔖 " + "Pedido nº *" + code + "*\n👤 *" + clean(name) + "*\n🕒 " + d.toLocaleDateString("pt-BR") + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "\n📦 " + pecas + (pecas === 1 ? " peça" : " peças") + "  •  💰 *" + brl(tot) + "*\n\n✅ Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n🖤 *" + loja + "*";
+  return "" + EM.bag + " *" + fx("NOVO PEDIDO") + "*\n" + EM.tag + " " + "Pedido nº *" + code + "*\n" + EM.user + " *" + clean(name) + "*\n" + EM.clock + " " + d.toLocaleDateString("pt-BR") + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "\n" + EM.box + " " + pecas + (pecas === 1 ? " peça" : " peças") + "  •  " + EM.money + " *" + brl(tot) + "*\n\n" + EM.ok + " Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n" + EM.heart + " *" + loja + "*";
 }
 const savedName = () => { try { return localStorage.getItem("r87name") || ""; } catch (e) { return ""; } };
 const askName = () => dlg({ title: "Seu nome", text: "Para enviar o pedido, informe seu nome.", input: { label: "Seu nome", value: savedName() }, ok: "Enviar pedido" });
