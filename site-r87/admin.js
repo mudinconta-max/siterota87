@@ -54,7 +54,7 @@ document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click
 async function loadAll() {
   const [c, p, s] = await Promise.all([
     db.from("categories").select("*").order("position").order("created_at"),
-    db.from("products").select("*").order("created_at", { ascending: false }),
+    db.from("products").select("*").order("position").order("created_at", { ascending: false }),
     db.from("site_settings").select("*").eq("id", 1).maybeSingle(),
   ]);
   const err = c.error || p.error || s.error;
@@ -142,17 +142,34 @@ function renderProds() {
   const l = $("plist");
   l.textContent = "";
   if (!prods.length) { l.append(h("p", { class: "sub" }, "Nenhum produto ainda.")); return; }
-  prods.forEach((p) => {
-    const cat = cats.find((c) => c.id === p.category_id);
-    const ck = h("input", { type: "checkbox" }); ck.checked = p.visible;
-    ck.addEventListener("change", () => run(db.from("products").update({ visible: ck.checked }).eq("id", p.id)));
-    l.append(h("div", { class: "row" + (p.visible ? "" : " off") },
-      h("div", { class: "l" }, p.image_urls[0] ? h("img", { class: "th", src: p.image_urls[0], alt: "" }) : h("div", { class: "th" }),
-        h("div", {}, h("b", {}, p.name), h("div", { class: "sub", style: "margin:0" }, (cat ? cat.name : "Sem categoria") + " · " + brl(p.price) + " · Ref. " + p.id.slice(0, 6).toUpperCase()))),
-      h("div", { class: "r" }, h("label", { class: "ck", style: "margin:0;font-size:13px" }, ck, "Visível"),
-        btn("Editar", "sec", () => startEdit(p)),
-        btn("Excluir", "sec del", () => delProd(p)))));
+  cats.forEach((c) => {
+    const same = prods.filter((p) => p.category_id === c.id);
+    if (!same.length) return;
+    l.append(h("h3", { class: "gh" }, c.name + " (" + same.length + ")"));
+    same.forEach((p, i) => {
+      const up = btn("▲", "", () => moveProd(c.id, i, -1), "Subir " + p.name); up.disabled = i === 0;
+      const dn = btn("▼", "", () => moveProd(c.id, i, 1), "Descer " + p.name); dn.disabled = i === same.length - 1;
+      const ck = h("input", { type: "checkbox" }); ck.checked = p.visible;
+      ck.addEventListener("change", () => run(db.from("products").update({ visible: ck.checked }).eq("id", p.id)));
+      l.append(h("div", { class: "row" + (p.visible ? "" : " off") },
+        h("div", { class: "l" }, h("div", { class: "mv" }, up, dn), p.image_urls[0] ? h("img", { class: "th", src: p.image_urls[0], alt: "" }) : h("div", { class: "th" }),
+          h("div", {}, h("b", {}, p.name), h("div", { class: "sub", style: "margin:0" }, brl(p.price)))),
+        h("div", { class: "r" }, h("label", { class: "ck", style: "margin:0;font-size:13px" }, ck, "Visível"),
+          btn("Editar", "sec", () => startEdit(p)),
+          btn("Excluir", "sec del", () => delProd(p)))));
+    });
   });
+}
+async function moveProd(catId, i, d) {
+  const same = prods.filter((p) => p.category_id === catId), k = i + d;
+  if (k < 0 || k >= same.length) return;
+  const arr = same.slice();
+  [arr[i], arr[k]] = [arr[k], arr[i]];
+  const ch = arr.map((p, idx) => ({ p, idx })).filter(({ p, idx }) => p.position !== idx);
+  const rs = await Promise.all(ch.map(({ p, idx }) => db.from("products").update({ position: idx }).eq("id", p.id)));
+  const f = rs.find((r) => r.error);
+  if (f) say("Erro ao mudar a ordem: " + f.error.message);
+  await loadAll();
 }
 function resetForm() { editing = null; photos = []; removed = []; renderPhotos(); pieces = [{ name: "", sizes: "" }]; renderPieces(); $("pf").reset(); $("pbtn").textContent = "Adicionar produto"; $("pcancel").hidden = true; }
 function startEdit(p) {
@@ -248,7 +265,7 @@ $("pf").addEventListener("submit", async (e) => {
       description: $("pdesc").value.trim() || null, image_urls: urls,
     };
     if (isNaN(row.price) || (row.old_price !== null && isNaN(row.old_price))) throw new Error("Preço inválido.");
-    const r = editing ? await db.from("products").update(row).eq("id", editing.id) : await db.from("products").insert({ ...row, position: prods.length });
+    const r = editing ? await db.from("products").update(row).eq("id", editing.id) : await db.from("products").insert({ ...row, position: 0 });
     if (r.error) throw r.error;
     const gone = removed.slice(); resetForm(); await rmFiles(gone); say("Produto salvo.", true); await loadAll();
   } catch (x) { say("Erro: " + x.message); }
@@ -257,7 +274,7 @@ $("pf").addEventListener("submit", async (e) => {
 
 /* Pedidos */
 let orders = [], openOrder = null;
-const ST = { novo: "Novo", atendido: "Atendido", cancelado: "Cancelado" };
+const ST = { novo: "Novo", atendido: "Em atendimento", cancelado: "Cancelado" };
 const fmtDate = (d) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 async function loadOrders() {
   const { data, error } = await db.from("orders").select("*").order("created_at", { ascending: false }).limit(300);
@@ -272,6 +289,8 @@ async function loadOrders() {
 function renderOrders() {
   const box = $("olist");
   box.textContent = "";
+  const nn = orders.filter((o) => o.status === "novo").length;
+  document.querySelector('[data-tab="orders"]').textContent = nn ? "Pedidos (" + nn + ")" : "Pedidos";
   const q = $("osearch").value.trim().toLowerCase();
   const list = orders.filter((o) => !q || o.code.toLowerCase().includes(q) || o.customer_name.toLowerCase().includes(q));
   if (!list.length) { box.append(h("p", { class: "sub" }, orders.length ? "Nenhum pedido encontrado." : "Nenhum pedido ainda.")); return; }
@@ -283,6 +302,9 @@ function renderOrders() {
     if (open) box.append(orderDetail(o));
   });
 }
+function finishOrder(o, title, text, ok, danger) {
+  askConfirm(title, text, ok, danger).then((yes) => { if (yes) { openOrder = null; run(db.from("orders").delete().eq("id", o.id)); } });
+}
 function orderDetail(o) {
   const d = h("div", { class: "od" });
   (o.items || []).forEach((i) => d.append(h("div", { class: "oi" },
@@ -291,19 +313,26 @@ function orderDetail(o) {
       h("div", { class: "sub", style: "margin:0" }, "Qtd: " + i.qty + " · " + brl(i.price * i.qty))))));
   d.append(h("div", { style: "font-weight:700;margin:12px 0" }, "Total: " + brl(o.total)));
   const b = h("div", { class: "r", style: "flex-wrap:wrap" });
-  if (o.status !== "atendido") b.append(btn("Marcar atendido", "sec", () => run(db.from("orders").update({ status: "atendido" }).eq("id", o.id))));
-  if (o.status !== "cancelado") b.append(btn("Cancelar pedido", "sec del", () => run(db.from("orders").update({ status: "cancelado" }).eq("id", o.id))));
-  if (o.status !== "novo") b.append(btn("Reabrir", "sec", () => run(db.from("orders").update({ status: "novo" }).eq("id", o.id))));
-  b.append(btn("Excluir", "sec del", () => askConfirm("Excluir pedido", 'Excluir o pedido ' + o.code + '? Isso não pode ser desfeito.', "Excluir", true).then((ok) => { if (ok) run(db.from("orders").delete().eq("id", o.id)); })));
+  if (o.status !== "atendido") b.append(btn("Iniciar atendimento", "sec", () => run(db.from("orders").update({ status: "atendido" }).eq("id", o.id))));
+  b.append(btn("Entregue / finalizado", "", () => finishOrder(o, "Pedido entregue", "Marcar o pedido " + o.code + " como entregue? Ele sai da lista e não fica no histórico.", "Entregue", false)));
+  b.append(btn("Cancelar pedido", "sec del", () => finishOrder(o, "Cancelar pedido", "Cancelar o pedido " + o.code + "? Ele sai da lista e não fica no histórico.", "Cancelar pedido", true)));
   d.append(b);
   return d;
 }
 $("osearch").addEventListener("input", renderOrders);
 
 /* Configurações */
+function setPrev(id, url, empty) {
+  const b = $(id);
+  b.textContent = "";
+  if (url) b.append(h("img", { src: url, alt: "" })); else b.textContent = empty;
+}
+$("clogo").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) setPrev("plogo", URL.createObjectURL(f), "Sem logo"); });
+$("cbanner").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) setPrev("pban", URL.createObjectURL(f), "Sem banner"); });
 function fillCfg() {
   $("cname").value = cfg.store_name || ""; $("cwa").value = cfg.whatsapp || ""; $("ccnpj").value = cfg.cnpj || "";
   $("cdev").value = cfg.developer_name || ""; $("cdevwa").value = cfg.developer_whatsapp || "";
+  setPrev("plogo", cfg.logo_url, "Sem logo"); setPrev("pban", cfg.banner_url, "Sem banner");
   $("cabout").value = cfg.about_text || ""; $("caddr").value = cfg.address || ""; $("chours").value = cfg.hours || ""; $("cig").value = cfg.instagram || "";
 }
 $("cf").addEventListener("submit", async (e) => {
