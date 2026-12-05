@@ -148,7 +148,7 @@ function renderProds() {
     ck.addEventListener("change", () => run(db.from("products").update({ visible: ck.checked }).eq("id", p.id)));
     l.append(h("div", { class: "row" + (p.visible ? "" : " off") },
       h("div", { class: "l" }, p.image_urls[0] ? h("img", { class: "th", src: p.image_urls[0], alt: "" }) : h("div", { class: "th" }),
-        h("div", {}, h("b", {}, p.name), h("div", { class: "sub", style: "margin:0" }, (cat ? cat.name : "Sem categoria") + " · " + brl(p.price)))),
+        h("div", {}, h("b", {}, p.name), h("div", { class: "sub", style: "margin:0" }, (cat ? cat.name : "Sem categoria") + " · " + brl(p.price) + " · Ref. " + p.id.slice(0, 6).toUpperCase()))),
       h("div", { class: "r" }, h("label", { class: "ck", style: "margin:0;font-size:13px" }, ck, "Visível"),
         btn("Editar", "sec", () => startEdit(p)),
         btn("Excluir", "sec del", () => delProd(p)))));
