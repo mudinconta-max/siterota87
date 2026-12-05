@@ -11,7 +11,6 @@ function h(t, a = {}, ...k) {
   return e;
 }
 const HOME_N = 8; // quantos produtos de cada categoria aparecem no início
-const ORDER_PHOTO_LINKS = true; // true: o pedido do WhatsApp leva o link da foto de cada produto (aparece como imagem no chat)
 let cats = [], prods = [], cfg = {}, cart = [], ready = false;
 try { cart = JSON.parse(localStorage.getItem("r87cart") || "[]"); } catch (e) {}
 const save = () => {
@@ -81,21 +80,51 @@ const back = () => {
   return h("div", { style: "text-align:left" }, b);
 };
 
-function wa(items) {
-  const n = (cfg.whatsapp || "").replace(/\D/g, "");
-  if (!n) { notice("WhatsApp não configurado", "O WhatsApp da loja ainda não foi configurado. Avise o responsável pela loja."); return; }
-  const loja = (cfg.store_name || "R87 Multimarca").toUpperCase();
+const fx = (s) => [...s].map((ch) => { const c = ch.charCodeAt(0); return c >= 65 && c <= 90 ? String.fromCodePoint(0x1D400 + c - 65) : c >= 97 && c <= 122 ? String.fromCodePoint(0x1D41A + c - 97) : c >= 48 && c <= 57 ? String.fromCodePoint(0x1D7CE + c - 48) : ch; }).join("");
+const clean = (s) => String(s).replace(/[*_~`]/g, "").trim();
+function orderCode() {
+  const pre = ((cfg.store_name || "PED").trim().split(/\s+/)[0].replace(/[^A-Za-z0-9]/g, "").slice(0, 4) || "PED").toUpperCase();
+  const d = new Date(), dm = String(d.getDate()).padStart(2, "0") + String(d.getMonth() + 1).padStart(2, "0");
+  const al = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", r = new Uint32Array(4);
+  crypto.getRandomValues(r);
+  return pre + "-" + dm + "-" + [...r].map((x) => al[x % al.length]).join("");
+}
+function buildMsg(items, name, code) {
+  const loja = clean(cfg.store_name || "R87 Multimarca").toUpperCase(), d = new Date();
   let tot = 0;
-  let t = "🛍️ *NOVO PEDIDO — " + loja + "*\n\n*PRODUTOS:*\n";
-  items.forEach((i) => {
+  let t = "🛍️ *" + fx("NOVO PEDIDO") + "* — *" + loja + "*\n" + fx("Pedido") + " nº *" + code + "*\n" + fx("Data") + ": " + d.toLocaleDateString("pt-BR") + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "\n" + fx("Cliente") + ": *" + clean(name) + "*\n━━━━━━━━━━━━━━━━━━\n";
+  items.forEach((i, ix) => {
     const sub = i.price * i.qty;
     tot += sub;
-    t += "\n• *" + i.name + "*\n";
-    picksOf(i).forEach((k) => { t += "   " + (k.part ? k.part : "Tamanho") + ": " + k.size + "\n"; });
-    t += "   Quantidade: " + i.qty + "\n   Valor: " + brl(sub) + (i.qty > 1 ? " (" + i.qty + " x " + brl(i.price) + ")" : "") + "\n" + (i.id ? "   Ref.: " + String(i.id).slice(0, 6).toUpperCase() + "\n" : "") + (ORDER_PHOTO_LINKS && i.img ? "   Foto: " + i.img + "\n" : "");
+    t += "\n*" + (ix + 1) + ") " + clean(i.name) + "*\n";
+    picksOf(i).forEach((k) => { t += "▸ " + clean(k.part || "Tamanho") + ": " + clean(k.size) + "\n"; });
+    t += "Qtd: " + i.qty + "  •  " + brl(sub) + "\n";
   });
-  t += "\n*TOTAL: " + brl(tot) + "*\n━━━━━━━━━━━━━━━━━━\n✅ Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n🖤 *" + loja + "*";
-  window.open("https://wa.me/" + n + "?text=" + encodeURIComponent(t), "_blank");
+  t += "\n━━━━━━━━━━━━━━━━━━\n*" + fx("TOTAL") + ": " + brl(tot) + "*\n\n✅ Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n🖤 *" + loja + "*";
+  return t;
+}
+const savedName = () => { try { return localStorage.getItem("r87name") || ""; } catch (e) { return ""; } };
+const askName = () => dlg({ title: "Seu nome", text: "Para enviar o pedido, informe seu nome.", input: { label: "Seu nome", value: savedName() }, ok: "Enviar pedido" });
+async function checkout(items, name, fromCart) {
+  name = (name || "").trim().slice(0, 80);
+  const n = (cfg.whatsapp || "").replace(/\D/g, "");
+  if (!name) { notice("Informe seu nome", "Digite seu nome para enviar o pedido."); return; }
+  if (!n) { notice("WhatsApp não configurado", "O WhatsApp da loja ainda não foi configurado. Avise o responsável pela loja."); return; }
+  try { localStorage.setItem("r87name", name); } catch (e) {}
+  const w = window.open("", "_blank");
+  const rows = items.map((i) => ({ name: i.name, price: i.price, qty: i.qty, img: i.img || "", picks: picksOf(i) }));
+  const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+  let code = orderCode(), saved = false;
+  try {
+    for (let t = 0; t < 3 && !saved; t++) {
+      const r = await Promise.race([db.from("orders").insert({ code, customer_name: name, items: rows, total, status: "novo" }), new Promise((res) => setTimeout(() => res({ error: { code: "timeout" } }), 6000))]);
+      if (!r.error) saved = true; else if (r.error.code === "23505") code = orderCode(); else break;
+    }
+  } catch (e) {}
+  const url = "https://wa.me/" + n + "?text=" + encodeURIComponent(buildMsg(items, name, code));
+  if (w) w.location.href = url; else location.href = url;
+  if (fromCart) { cart = []; save(); render(); }
+  notice("Pedido enviado", "Seu pedido nº " + code + (saved ? " foi registrado." : " foi preparado.") + " Conclua o envio na conversa do WhatsApp.");
 }
 function add(it) {
   const k = JSON.stringify(it.picks);
@@ -154,7 +183,7 @@ function viewProd(m, id) {
     h("h1", {}, p.name), p.old_price ? h("s", {}, brl(p.old_price)) : null, h("h2", { style: "margin:4px 0 16px" }, brl(p.price)),
     groups, warn,
     h("button", { class: "btn full", type: "button", onclick: () => { if (ok()) { add(item()); location.hash = "carrinho"; } } }, "Comprar"),
-    h("button", { class: "gw", type: "button", onclick: () => { if (ok()) wa([item()]); } }, "Finalizar no WhatsApp"),
+    h("button", { class: "gw", type: "button", onclick: () => { if (ok()) askName().then((nm) => { if (nm && nm.trim()) checkout([item()], nm, false); }); } }, "Finalizar no WhatsApp"),
     h("h3", {}, "Descrição do produto"), h("p", { class: "sub" }, p.description || "Sem descrição disponível.")));
 }
 function viewCart(m) {
@@ -170,8 +199,12 @@ function viewCart(m) {
       h("button", { class: "btn sec", type: "button", "aria-label": "Aumentar", onclick: () => chg(ix, 1) }, "+"),
       h("button", { class: "btn sec del", type: "button", onclick: () => chg(ix, -999) }, "Remover")))));
   const tot = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const nm = h("input", { type: "text", id: "nm", maxlength: "80", placeholder: "Digite seu nome", "aria-label": "Seu nome" });
+  nm.value = savedName();
+  const warnN = h("div", { class: "msg err", role: "alert" });
   box.append(h("div", { class: "tot" }, h("div", { style: "display:flex;justify-content:space-between;font-size:24px;font-weight:700;margin-bottom:16px" }, h("span", {}, "Total:"), h("span", {}, brl(tot))),
-    h("button", { class: "gw", type: "button", style: "margin:0", onclick: () => wa(cart) }, "Finalizar compra pelo WhatsApp")));
+    h("label", { for: "nm", style: "margin-top:0" }, "Seu nome (obrigatório)"), nm, warnN,
+    h("button", { class: "gw", type: "button", style: "margin:0", onclick: () => { if (!nm.value.trim()) { warnN.textContent = "Digite seu nome para enviar o pedido."; nm.focus(); return; } warnN.textContent = ""; checkout(cart, nm.value, true); } }, "Finalizar compra pelo WhatsApp")));
   m.append(box);
 }
 const page = (title, ...kids) => h("div", { class: "ct" }, back(), h("h1", { style: "text-align:center" }, title), ...kids);
