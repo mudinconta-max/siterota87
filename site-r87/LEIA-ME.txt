@@ -6,6 +6,11 @@ R87 MULTIMARCA - COMO PUBLICAR E ENTREGAR AO DONO
      add column if not exists about_text text, add column if not exists address text,
      add column if not exists hours text, add column if not exists instagram text;
 
+   Pedidos: rodar tambem o arquivo migracao-pedidos.sql (loja que ja existe).
+   Em loja nova, o banco-de-dados.sql ja inclui tudo.
+
+   Ordem dos produtos (loja que ja existe, rodar uma vez): update public.products set position = 0;
+
 2) PUBLICAR NO DOMINIO DA LOJA (sem "vercel.app")
    - Compre o dominio (ex.: nomedaloja.com.br no Registro.br).
    - Crie conta gratuita no Netlify, Cloudflare Pages ou Vercel e envie a PASTA do site
@@ -23,3 +28,56 @@ R87 MULTIMARCA - COMO PUBLICAR E ENTREGAR AO DONO
 
 4) NUNCA colocar no site chave "sb_secret_" ou "service_role". A chave "publishable"
    que está no config.js é pública e segura.
+
+5) USAR ESTE SITE COMO BASE PARA OUTRA LOJA
+   a. Criar um projeto novo no Supabase para a loja nova.
+   b. SQL Editor: rodar o arquivo banco-de-dados.sql inteiro (já tem tudo).
+   c. Authentication: criar o usuário do dono (Auto confirm) e rodar
+        insert into public.owners (user_id) values ('ID_DO_USUARIO');
+      Deixar a criação de novos usuários (signups) desligada.
+   d. config.js: colar a URL e a chave "publishable" do projeto novo.
+   e. Trocar o arquivo logo-entrada.png pela logo da loja nova (PNG, fundo transparente).
+   f. Textos de reserva com a marca antiga: procurar "R87" e "MULTIMARCA" em
+      index.html, admin.html, loja.js e trocar pelo nome da loja nova.
+   g. No painel > Configurações: nome, WhatsApp, CNPJ, "Desenvolvido por", logo,
+      banner, Sobre, endereço, horário e Instagram. Depois cadastrar categorias e produtos.
+   h. Publicar (passo 2).
+
+6) AVISO QUANDO O SITE CAIR
+   Um site que caiu não consegue avisar ninguém, então o aviso vem de um serviço
+   externo que "visita" o site de tempos em tempos. Sugestão: UptimeRobot (plano
+   gratuito): cria um monitor para o endereço da loja e avisa por e-mail e pelo app no
+   celular. Para chegar no WhatsApp é preciso ligar esse serviço a um robô de WhatsApp
+   (por exemplo, pela API oficial do WhatsApp Business, que é paga, ou por serviços
+   gratuitos não oficiais, que podem parar de funcionar). Observação: no plano gratuito
+   do Supabase, projetos sem uso por cerca de uma semana são pausados e a loja deixa de
+   carregar os produtos; confira a regra atual e considere o plano pago em lojas reais.
+
+7) DEPOIS DE ATUALIZAR OS ARQUIVOS NO DOMINIO
+   - Envie TODOS os arquivos da pasta de novo (inclusive logo-entrada.png, dialog.js e config.js).
+   - Se a loja parecer antiga ou travada: aperte Ctrl + F5 (celular: abra em aba anônima) e, na
+     hospedagem, limpe o cache (Netlify: "Clear cache and deploy"; Cloudflare: "Purge Cache").
+   - Os arquivos usam "?v=3" no index.html e admin.html. A cada atualização grande, troque o 3 por
+     4, 5... nos dois arquivos para o navegador baixar a versão nova.
+   - Para ver erros: F12 > aba Console. Erros em vermelho mostram o que falhou.
+
+
+8) ONDE MUDAR O QUE (mapa rápido do código)
+   Cada arquivo tem um ÍNDICE no topo e títulos de seção. Use Ctrl+F para achar.
+   - Textos, preços, produtos, fotos, logo, banner, WhatsApp: pelo PAINEL (admin.html), sem mexer em código.
+   - Quantos produtos aparecem por categoria na home ........ loja.js > seção 2 (HOME_N)
+   - Mensagem que vai para o WhatsApp ....................... loja.js > seção 6 (buildMsg e buildShort)
+   - Botões da página do produto (Colocar no carrinho, Comprar) loja.js > seção 9 (viewProd)
+   - Som e animação do carrinho ............................. loja.js > seção 7 (plop, fly, somMais, somMenos, somLixeira, somClique, somVoltar, somCarrinho, somDono, somErro)
+   - Menu do topo ........................................... loja.js > seção 10 (buildNav)
+   - Rodapé ................................................. loja.js > seção 10 (footer)
+   - Tela de entrada (logo animada) ......................... loja.js > seção 4 e style.css (TELA DE ENTRADA)
+   - Cores, tamanhos, visual ................................ style.css (títulos em MAIÚSCULAS)
+   - Modo escuro ............................................ style.css (final do arquivo, MODO ESCURO)
+   - Abas e telas do painel ................................. admin.js > seção 3 (TABS) e admin.html
+   - Aviso sonoro de pedido novo ............................ admin.js > seção 8b (beep, intervalo de 8000 ms)
+   - Som de erro (dado errado) .............................. loja.js seção 7 e admin.js seção 8b (somErro)
+   - Sons do painel (entrar, iniciar atendimento, entregue, cancelar) admin.js seção 8b (somEntrar, somAtender, somEntregueClique, somCancelarClique, somConcluido, somCancelado)
+   - Olhinho da senha no login do painel .................... admin.js (olhinho da senha) e style.css (final do arquivo)
+   - Conexão com o Supabase ................................. config.js
+   - Tabelas e regras de segurança do banco ................. banco-de-dados.sql
