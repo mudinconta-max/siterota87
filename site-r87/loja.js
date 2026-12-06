@@ -132,7 +132,7 @@ function orderCode() {
   return pre + "-" + dm + "-" + [...r].map((x) => al[x % al.length]).join("");
 }
 function buildMsg(items, name, code) {
-  const loja = clean(cfg.store_name || "R87 Multimarca").toUpperCase(), d = new Date();
+  const loja = clean(cfg.store_name || "MUDIN DEV").toUpperCase(), d = new Date();
   let tot = 0;
   let t = "" + EM.bag + " *" + fx("NOVO PEDIDO") + "* — *" + loja + "*\n" + fx("Pedido") + " nº *" + code + "*\n" + fx("Data") + ": " + d.toLocaleDateString("pt-BR") + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "\n" + fx("Cliente") + ": *" + clean(name) + "*\n" + "\u2501".repeat(18) + "\n";
   items.forEach((i, ix) => {
@@ -146,7 +146,7 @@ function buildMsg(items, name, code) {
   return t;
 }
 function buildShort(items, name, code) {
-  const loja = clean(cfg.store_name || "R87 Multimarca").toUpperCase(), d = new Date();
+  const loja = clean(cfg.store_name || "MUDIN DEV").toUpperCase(), d = new Date();
   const pecas = items.reduce((s, i) => s + i.qty * Math.max(1, picksOf(i).length), 0);
   const tot = items.reduce((s, i) => s + i.price * i.qty, 0);
   return "" + EM.bag + " *" + fx("NOVO PEDIDO") + "*\n" + EM.tag + " " + "Pedido nº *" + code + "*\n" + EM.user + " *" + clean(name) + "*\n" + EM.clock + " " + d.toLocaleDateString("pt-BR") + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + "\n" + EM.box + " " + pecas + (pecas === 1 ? " peça" : " peças") + "  •  " + EM.money + " *" + brl(tot) + "*\n\n" + EM.ok + " Pedido enviado com sucesso! Aguarde, nossa equipe irá conferir e separar seus produtos. Em seguida, um vendedor dará continuidade ao atendimento.\n\n" + EM.heart + " *" + loja + "*";
@@ -278,7 +278,7 @@ const chg = (ix, d) => {
    ============================================================ */
 function viewHome(m) {
   m.append(cfg.banner_url ? h("img", { class: "bn", src: cfg.banner_url, alt: cfg.store_name || "Banner" })
-    : h("div", { class: "ban" }, h("b", {}, "R87"), h("span", {}, "MULTIMARCA")));
+    : h("div", { class: "ban" }, h("b", {}, "MUDIN DEV"), h("span", {}, "SITES E LOJAS")));
   const q = h("input", { type: "text", class: "sr", placeholder: "Buscar produtos...", "aria-label": "Buscar produtos" });
   const res = h("div", {});
   const list = () => {
@@ -420,7 +420,7 @@ function render() {
 function footer() {
   const f = $("#ft");
   f.textContent = "";
-  f.append(cfg.logo_url ? h("img", { src: cfg.logo_url, alt: cfg.store_name || "Logo", style: "height:52px;margin-bottom:12px" }) : h("div", { class: "lg", style: "align-items:center;margin-bottom:12px" }, h("b", {}, "R87"), h("i", {}, "MULTIMARCA")));
+  f.append(cfg.logo_url ? h("img", { src: cfg.logo_url, alt: cfg.store_name || "Logo", style: "height:52px;margin-bottom:12px" }) : h("div", { class: "lg", style: "align-items:center;margin-bottom:12px" }, h("b", {}, "MUDIN DEV"), h("i", {}, "SITES E LOJAS")));
   if (cfg.cnpj) f.append(h("p", {}, "CNPJ: " + cfg.cnpj));
   f.append(h("p", {}, "© " + new Date().getFullYear() + " Todos os direitos reservados"));
   if (cfg.developer_name) {
