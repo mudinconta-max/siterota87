@@ -8,7 +8,7 @@
 <script>try{var t=localStorage.getItem("r87theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>Painel do dono — R87 Multimarca</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <header class="hd">
@@ -39,6 +39,7 @@
       <button class="btn sec" type="button" data-tab="prods">Produtos</button>
       <button class="btn sec" type="button" data-tab="orders">Pedidos</button>
       <button class="btn sec" type="button" data-tab="cfg">Configurações</button>
+      <button class="btn sec" type="button" data-tab="dev" id="tabDev">Dev</button>
     </div>
     <div class="msg" id="msg" role="status"></div>
 
@@ -131,12 +132,16 @@
         <button class="btn" id="cbtn" type="submit">Salvar configurações</button>
       </form>
     </div>
+
+    <div id="tab-dev" hidden>
+      <div id="dev"></div>
+    </div>
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=6" charset="utf-8"></script>
-<script src="dialog.js?v=6" charset="utf-8"></script>
+<script src="config.js?v=11" charset="utf-8"></script>
+<script src="dialog.js?v=11" charset="utf-8"></script>
 <script>if(typeof supabase==='undefined'||typeof SUPABASE_URL==='undefined'){document.body.insertAdjacentHTML('afterbegin','<p style="padding:20px;color:#b00020">Erro: não carreguei a biblioteca do Supabase ou o config.js. Confira se todos os arquivos estão na mesma pasta e se há internet.</p>')}</script>
-<script src="admin.js?v=6" charset="utf-8"></script>
+<script src="admin.js?v=11" charset="utf-8"></script>
 </body>
 </html>
