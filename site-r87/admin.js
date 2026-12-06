@@ -1,5 +1,19 @@
+/* ============================================================
+   PAINEL DO DONO - ÍNDICE DESTE ARQUIVO
+   1. Conexão e tema claro/escuro   2. Ajudantes e estado   3. Login, abas e carregamento
+   4. Categorias   5. Fotos   6. Produtos (lista e formulário)   7. Peças e tamanhos
+   8. Pedidos (lista, aviso sonoro, detalhe)   9. Configurações da loja   10. Inicialização
+   Dica: use Ctrl+F e procure pelo número ou nome da seção.
+   ============================================================ */
+
+/* ============================================================
+   1. CONEXÃO COM O BANCO
+   ============================================================ */
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
+/* ============================================================
+   TEMA CLARO / ESCURO DO PAINEL
+   ============================================================ */
 /* Modo claro / escuro do painel (segue o aparelho, e o dono pode trocar) */
 const MQ = window.matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : MQ.matches);
@@ -19,6 +33,9 @@ $("theme").addEventListener("click", () => {
 });
 if (MQ.addEventListener) MQ.addEventListener("change", paintTheme);
 paintTheme();
+/* ============================================================
+   2. AJUDANTES E ESTADO (h cria elementos, say mostra mensagem, brl formata preço)
+   ============================================================ */
 function h(t, a = {}, ...k) {
   const e = document.createElement(t);
   for (const [x, v] of Object.entries(a)) {
@@ -34,6 +51,9 @@ const num = (v) => parseFloat(String(v).trim().replace(/\./g, "").replace(",", "
 const brl = (n) => "R$ " + Number(n).toFixed(2).replace(".", ",");
 const btn = (text, cls, fn, label) => h("button", { type: "button", class: "btn " + cls, onclick: fn, ...(label ? { "aria-label": label } : {}) }, text);
 
+/* ============================================================
+   3. LOGIN, ABAS (TABS) E CARREGAMENTO DOS DADOS
+   ============================================================ */
 function applyLogo(c) {
   if (!c || !c.logo_url) return;
   const lg = $("logo");
@@ -100,6 +120,9 @@ async function run(q, okMsg) {
   await loadAll();
 }
 
+/* ============================================================
+   4. CATEGORIAS
+   ============================================================ */
 /* Categorias */
 function renderCats() {
   const list = $("list");
@@ -142,6 +165,9 @@ async function move(i, d) {
   await loadAll();
 }
 
+/* ============================================================
+   5. FOTOS (reduzir, enviar, apagar)
+   ============================================================ */
 /* Fotos */
 /* Reduz fotos grandes (celular) antes de enviar: site mais rápido */
 async function shrink(file) {
@@ -169,6 +195,9 @@ async function up(file, keep) {
   return db.storage.from("product-images").getPublicUrl(path).data.publicUrl;
 }
 
+/* ============================================================
+   6. PRODUTOS (lista, editar, formulário, fotos do produto)
+   ============================================================ */
 /* Produtos */
 function renderProds() {
   const l = $("plist");
@@ -264,6 +293,9 @@ async function delProd(p) {
   if (error) say("Erro: " + error.message); else await rmFiles(p.image_urls);
   await loadAll();
 }
+/* ============================================================
+   7. PEÇAS E TAMANHOS DO PRODUTO
+   ============================================================ */
 const NAMES = ["Camisa", "Calça", "Tênis", "Bermuda"];
 let pieces = [{ name: "", sizes: "" }];
 function renderPieces() {
@@ -306,6 +338,9 @@ $("pf").addEventListener("submit", async (e) => {
   $("pbtn").disabled = false;
 });
 
+/* ============================================================
+   8. PEDIDOS (lista, detalhe, busca)
+   ============================================================ */
 /* Pedidos */
 let orders = [], openOrder = null;
 const ST = { novo: "Novo", atendido: "Em atendimento", cancelado: "Cancelado" };
@@ -321,10 +356,25 @@ function showToast(t) {
   clearTimeout(toastT);
   toastT = setTimeout(() => toast.classList.remove("on"), 7000);
 }
+/* ============================================================
+   8b. AVISO SONORO E VISUAL DE PEDIDO NOVO (beep, notifyNew; a verificação roda a cada 8000 ms)
+   ============================================================ */
+/* Celular só toca som se o áudio for liberado por um toque do dono; liberamos no primeiro toque na página */
+let ac = null;
+function audioOn() {
+  try {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    if (!ac) ac = new A();
+    if (ac.state === "suspended") ac.resume();
+    return ac;
+  } catch (e) { return null; }
+}
+["pointerdown", "touchend", "click", "keydown"].forEach((ev) => document.addEventListener(ev, audioOn, { passive: true }));
 function beep() {
   try {
-    const A = window.AudioContext || window.webkitAudioContext, c = new A();
-    [880, 1175].forEach((f, i) => {
+    const c = audioOn(); if (!c) return;
+    const go = () => [880, 1175].forEach((f, i) => {
       const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + i * 0.18;
       o.frequency.value = f; o.connect(g); g.connect(c.destination);
       g.gain.setValueAtTime(0.0001, t);
@@ -332,7 +382,7 @@ function beep() {
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
       o.start(t); o.stop(t + 0.18);
     });
-    setTimeout(() => c.close(), 800);
+    if (c.state === "running") go(); else c.resume().then(go).catch(() => {});
   } catch (e) {}
 }
 function notifyNew(list) {
@@ -394,6 +444,9 @@ function orderDetail(o) {
 }
 $("osearch").addEventListener("input", renderOrders);
 
+/* ============================================================
+   9. CONFIGURAÇÕES DA LOJA (nome, WhatsApp, logo, banner, textos)
+   ============================================================ */
 /* Configurações */
 function setPrev(id, url, empty) {
   const b = $(id);
@@ -429,4 +482,7 @@ $("cf").addEventListener("submit", async (e) => {
   $("cbtn").disabled = false;
 });
 
+/* ============================================================
+   10. INICIALIZAÇÃO
+   ============================================================ */
 (async () => { const { data } = await db.auth.getSession(); await route(data.session); })();
