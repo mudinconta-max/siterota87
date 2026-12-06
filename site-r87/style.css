@@ -202,6 +202,8 @@ body.sp-lock{overflow:hidden}
 .nv.open{display:flex}
 .nv>a,.nv .dd>button{padding:14px 0;text-align:left;width:100%;border-bottom:1px solid #222}
 .ddm{position:static;display:block;border:0;background:none;box-shadow:none;padding:0 0 0 14px;max-height:none}
+/* Celular: esconde o item "Categorias" do menu (as categorias já aparecem na home). Para voltar a mostrar, apague a linha abaixo */
+.nv .dd{display:none}
 }
 /* ============================================================
    PÁGINAS SOBRE E CONTATO
@@ -345,3 +347,12 @@ html[data-theme="dark"] .btn:hover:not(:disabled){box-shadow:0 6px 16px rgba(0,0
 .gh2{display:flex;align-items:center;gap:12px;margin:24px 0 10px}
 .gh2 .gh{margin:0}
 .mv.h{flex-direction:row}
+
+/* ============================================================
+   OLHINHO DA SENHA (tela de login do painel)
+   ============================================================ */
+.pw{position:relative}
+.pw input{padding-right:52px}
+.pw button{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;cursor:pointer;color:#555;border-radius:10px}
+@media(prefers-color-scheme:dark){html:not([data-theme="light"]) .pw button{color:#ddd}}
+html[data-theme="dark"] .pw button{color:#ddd}
