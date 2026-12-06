@@ -1,3 +1,16 @@
+/* ============================================================
+   LOJA (o que o cliente vê) - ÍNDICE DESTE ARQUIVO
+   1. Conexão e ajudantes   2. Dados e carrinho   3. Produtos (peças/cartão)
+   4. Tela de entrada       5. Botão voltar       6. Pedido no WhatsApp (checkout)
+   7. Som e animação        8. Carrinho           9. Telas do site (home, categoria,
+   produto, carrinho, ofertas, sobre, contato)    10. Menu, rodapé e atualização da tela
+   11. Inicialização
+   Dica: use Ctrl+F e procure pelo número ou nome da seção.
+   ============================================================ */
+
+/* ============================================================
+   1. CONEXÃO COM O BANCO E FUNÇÕES AJUDANTES ($, brl = preço em R$, h = cria elementos)
+   ============================================================ */
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (s) => document.querySelector(s);
 const brl = (n) => "R$ " + Number(n).toFixed(2).replace(".", ",");
@@ -10,6 +23,9 @@ function h(t, a = {}, ...k) {
   e.append(...k.flat().filter((c) => c != null && c !== false));
   return e;
 }
+/* ============================================================
+   2. DADOS DA LOJA E CARRINHO (HOME_N = quantos produtos aparecem por categoria no início)
+   ============================================================ */
 const HOME_N = 8; // quantos produtos de cada categoria aparecem no início
 let cats = [], prods = [], cfg = {}, cart = [], ready = false;
 try { cart = JSON.parse(localStorage.getItem("r87cart") || "[]"); } catch (e) {}
@@ -17,6 +33,9 @@ const save = () => {
   try { localStorage.setItem("r87cart", JSON.stringify(cart)); } catch (e) {}
   $("#cnt").textContent = cart.reduce((s, i) => s + i.qty, 0);
 };
+/* ============================================================
+   3. PRODUTOS: peças/tamanhos e cartão do produto (card, grid)
+   ============================================================ */
 const partsOf = (p) => (Array.isArray(p.parts) && p.parts.length ? p.parts : (p.sizes && p.sizes.length ? [{ name: "", sizes: p.sizes }] : []));
 const picksOf = (i) => i.picks || (i.size ? [{ part: "", size: i.size }] : []);
 const picksTxt = (i) => picksOf(i).map((k) => (k.part ? k.part + ": " : "") + k.size).join(" | ");
@@ -26,6 +45,9 @@ const card = (p) => h("a", { class: "cd", href: "#p=" + p.id },
   h("div", { class: "in" }, h("p", {}, p.name), p.old_price ? h("s", {}, brl(p.old_price)) : null, h("strong", {}, brl(p.price)),
     h("div", { class: "sz" }, chips(p).map((s) => h("span", {}, s)))));
 const grid = (list, wrap) => h("div", { class: "gr" + (wrap ? " wrap" : "") }, list.map((p) => card(p)));
+/* ============================================================
+   4. TELA DE ENTRADA (logo animada ao abrir o site)
+   ============================================================ */
 /* Tela de entrada: usa a logo fixa logo-entrada.png (não muda com a logo das Configurações) */
 const intro = (() => {
   const el = $("#intro");
@@ -73,6 +95,9 @@ const intro = (() => {
     },
   };
 })();
+/* ============================================================
+   5. BOTÃO VOLTAR
+   ============================================================ */
 const stack = [location.hash];
 const back = () => {
   const b = h("button", { type: "button", class: "bk", "aria-label": "Voltar", onclick: () => { if (stack.length > 1) history.back(); else location.hash = ""; } });
@@ -80,6 +105,9 @@ const back = () => {
   return h("div", { style: "text-align:left" }, b);
 };
 
+/* ============================================================
+   6. PEDIDO NO WHATSAPP: textos da mensagem (buildMsg, buildShort) e envio (checkout)
+   ============================================================ */
 /* Emojis montados por código (o arquivo fica só com texto simples, sem risco de quebrar na hospedagem) */
 const EM = { bag: "\u{1F6CD}\uFE0F", tag: "\u{1F516}", user: "\u{1F464}", clock: "\u{1F552}", box: "\u{1F4E6}", money: "\u{1F4B0}", ok: "\u2705", heart: "\u{1F5A4}" };
 const fx = (s) => [...s].map((ch) => { const c = ch.charCodeAt(0); return c >= 65 && c <= 90 ? String.fromCodePoint(0x1D400 + c - 65) : c >= 97 && c <= 122 ? String.fromCodePoint(0x1D41A + c - 97) : c >= 48 && c <= 57 ? String.fromCodePoint(0x1D7CE + c - 48) : ch; }).join("");
@@ -134,6 +162,53 @@ async function checkout(items, name, fromCart) {
   if (fromCart) { cart = []; save(); render(); }
   notice("Pedido enviado", "Seu pedido nº " + code + (saved ? " foi registrado." : " foi preparado.") + " Conclua o envio na conversa do WhatsApp.");
 }
+/* ============================================================
+   7. SOM E ANIMAÇÃO AO COLOCAR NO CARRINHO (plop = som, fly = bolinha)
+   ============================================================ */
+/* Som e animação do carrinho (o áudio é liberado no primeiro toque, exigência do celular) */
+let ac = null;
+function audioOn() {
+  try {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    if (!ac) ac = new A();
+    if (ac.state === "suspended") ac.resume();
+    return ac;
+  } catch (e) { return null; }
+}
+["pointerdown", "touchend", "click", "keydown"].forEach((ev) => document.addEventListener(ev, audioOn, { passive: true }));
+function plop() {
+  const c = audioOn(); if (!c) return;
+  try {
+    const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(900, t + 0.12);
+    o.connect(g); g.connect(c.destination);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    o.start(t); o.stop(t + 0.22);
+  } catch (e) {}
+}
+function fly(from) {
+  const cartBtn = $("#cnt") && $("#cnt").parentElement;
+  const bump = () => { if (cartBtn && cartBtn.animate) cartBtn.animate([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 350 }); };
+  plop();
+  try {
+    if (!from || !cartBtn || !from.getBoundingClientRect || !window.matchMedia || matchMedia("(prefers-reduced-motion: reduce)").matches) { bump(); return; }
+    const a = from.getBoundingClientRect(), b = cartBtn.getBoundingClientRect();
+    const x0 = a.left + a.width / 2 - 11, y0 = a.top + a.height / 2 - 11, dx = b.left + b.width / 2 - 11 - x0, dy = b.top + b.height / 2 - 11 - y0;
+    const ball = h("div", { "aria-hidden": "true", style: "position:fixed;left:" + x0 + "px;top:" + y0 + "px;width:22px;height:22px;border-radius:50%;background:#25d366;box-shadow:0 2px 8px rgba(0,0,0,.35);z-index:9999;pointer-events:none" });
+    document.body.append(ball);
+    if (!ball.animate) { ball.remove(); bump(); return; }
+    const an = ball.animate([
+      { transform: "translate(0,0) scale(1)", opacity: 1 },
+      { transform: "translate(" + dx * 0.5 + "px," + (dy * 0.5 - 90) + "px) scale(1.15)", opacity: 1, offset: 0.5 },
+      { transform: "translate(" + dx + "px," + dy + "px) scale(.3)", opacity: 0.9 }
+    ], { duration: 750, easing: "ease-in-out" });
+    an.onfinish = () => { ball.remove(); bump(); };
+  } catch (e) { bump(); }
+}
+/* ============================================================
+   8. CARRINHO: adicionar item (add) e mudar quantidade (chg)
+   ============================================================ */
 function add(it) {
   const k = JSON.stringify(it.picks);
   const f = cart.find((c) => c.id === it.id && JSON.stringify(picksOf(c)) === k);
@@ -142,6 +217,9 @@ function add(it) {
 }
 const chg = (ix, d) => { cart[ix].qty += d; if (cart[ix].qty < 1) cart.splice(ix, 1); save(); render(); };
 
+/* ============================================================
+   9. TELAS DO SITE: viewHome, viewCat, viewProd (botões do produto), viewCart, viewOfertas, viewSobre, viewContato
+   ============================================================ */
 function viewHome(m) {
   m.append(cfg.banner_url ? h("img", { class: "bn", src: cfg.banner_url, alt: cfg.store_name || "Banner" })
     : h("div", { class: "ban" }, h("b", {}, "R87"), h("span", {}, "MULTIMARCA")));
@@ -190,7 +268,8 @@ function viewProd(m, id) {
   m.append(h("div", { class: "pv" }, back(), p.image_urls[0] ? h("img", { src: p.image_urls[0], alt: p.name }) : null,
     h("h1", {}, p.name), p.old_price ? h("s", {}, brl(p.old_price)) : null, h("h2", { style: "margin:4px 0 16px" }, brl(p.price)),
     groups, warn,
-    h("button", { class: "btn full", type: "button", onclick: () => { if (ok()) { add(item()); location.hash = "carrinho"; } } }, "Comprar"),
+    h("button", { class: "btn full", type: "button", onclick: (e) => { if (ok()) { add(item()); fly(e.currentTarget); } } }, "Colocar no carrinho"),
+    h("button", { class: "btn sec full", type: "button", onclick: () => { if (ok()) { add(item()); location.hash = "carrinho"; } } }, "Comprar"),
     h("button", { class: "gw", type: "button", onclick: () => { if (ok()) askName().then((nm) => { if (nm && nm.trim()) checkout([item()], nm, false); }); } }, "Finalizar no WhatsApp"),
     h("h3", {}, "Descrição do produto"), h("p", { class: "sub" }, p.description || "Sem descrição disponível.")));
 }
@@ -249,6 +328,9 @@ function viewContato(m) {
     btns.length ? btns : h("p", { class: "sub", style: "text-align:center" }, "Em breve teremos nosso contato por aqui."),
     cfg.hours ? h("div", { class: "ci", style: "align-items:center;text-align:center;border:0" }, h("b", {}, "Horário de atendimento"), h("span", {}, cfg.hours)) : null)));
 }
+/* ============================================================
+   10. MENU DO TOPO (buildNav), DESENHAR A TELA (render) E RODAPÉ (footer)
+   ============================================================ */
 function buildNav() {
   const nav = $("#nav"), mn = $("#mn");
   nav.textContent = "";
@@ -291,6 +373,9 @@ function footer() {
       n ? h("a", { href: "https://wa.me/" + n, target: "_blank", rel: "noopener" }, cfg.developer_name) : cfg.developer_name));
   }
 }
+/* ============================================================
+   11. NAVEGAÇÃO E INICIALIZAÇÃO (carrega dados do banco e abre o site)
+   ============================================================ */
 window.addEventListener("hashchange", () => {
   const hs = location.hash;
   if (stack.length > 1 && stack[stack.length - 2] === hs) stack.pop(); else stack.push(hs);
