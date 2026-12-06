@@ -107,8 +107,10 @@ $("loginForm").addEventListener("submit", async (e) => {
 });
 $("logout").addEventListener("click", async () => { somSair(); devPass = ""; await db.auth.signOut(); await route(null); });
 const TABS = ["cats", "prods", "cfg", "orders", "dev"];
+let ultimaAba = "cats"; /* aba em que o dono estava antes de abrir a Dev (para o botão Voltar) */
 function openTab(k) {
   if (!TABS.includes(k)) k = "cats";
+  if (k !== "dev") ultimaAba = k;
   document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x.dataset.tab === k));
   TABS.forEach((t) => { $("tab-" + t).hidden = t !== k; });
   if (k === "dev") renderDev();
@@ -390,6 +392,7 @@ function audioOn() {
 ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => document.addEventListener(ev, audioOn, { passive: true }));
 /* Som de erro (login errado, campo inválido, falha ao salvar): dois tons graves descendo */
 function somErro() {
+  somNoClique = true;
   try {
     const c = audioOn(); if (!c) return;
     [[0, 230, 170, 0.12], [0.14, 200, 130, 0.18]].forEach(([t0, f1, f2, d]) => {
@@ -410,7 +413,8 @@ function tom(c, t0, f1, f2, dur, tipo, vol) {
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.start(t); o.stop(t + dur + 0.02);
 }
-const som = (fn) => { const c = audioOn(); if (c) try { fn(c); } catch (e) {} };
+let somNoClique = false; /* vira true quando um som específico tocou neste clique (evita clique duplo) */
+const som = (fn) => { somNoClique = true; const c = audioOn(); if (c) try { fn(c); } catch (e) {} };
 const somEntrar = () => som((c) => { tom(c, 0, 392, 392, 0.1, "triangle", 0.18); tom(c, 0.1, 523, 523, 0.1, "triangle", 0.18); tom(c, 0.2, 659, 659, 0.2, "triangle", 0.18); });
 const somAtender = () => som((c) => { tom(c, 0, 500, 700, 0.09, "sine", 0.18); tom(c, 0.09, 700, 900, 0.1, "sine", 0.18); });
 const somEntregueClique = () => som((c) => { tom(c, 0, 880, 880, 0.08, "sine", 0.18); tom(c, 0.08, 1175, 1175, 0.12, "sine", 0.18); });
@@ -423,6 +427,12 @@ const somChave = () => som((c) => { tom(c, 0, 880, 880, 0.07, "sine", 0.18); tom
 const somSair = () => som((c) => { tom(c, 0, 520, 380, 0.08, "triangle", 0.18); tom(c, 0.08, 380, 280, 0.1, "triangle", 0.16); });
 const somSobe = () => som((c) => { tom(c, 0, 500, 750, 0.07, "triangle", 0.16); });
 const somDesce = () => som((c) => { tom(c, 0, 750, 500, 0.07, "triangle", 0.16); });
+/* Clique suave em todo botão do painel que não tem som próprio (abas, Entrar, olhinho, Editar, Escolher logo, etc.) */
+document.addEventListener("click", () => { somNoClique = false; }, true);
+document.addEventListener("click", (e) => {
+  /* composedPath: funciona mesmo quando o botão troca o próprio ícone ao ser clicado (ex.: tema claro/escuro) */
+  if (!somNoClique && (e.composedPath ? e.composedPath() : []).some((n) => n.matches && n.matches("button, label.btn, label.ck"))) somToque();
+}, { passive: true });
 const somCancelado = () => som((c) => { tom(c, 0, 420, 140, 0.22, "triangle", 0.26); tom(c, 0.12, 260, 90, 0.2, "triangle", 0.18); });
 function beep() {
   try {
@@ -498,7 +508,7 @@ function orderDetail(o) {
 $("osearch").addEventListener("input", renderOrders);
 
 /* ============================================================
-   9. CONFIGURAÇÕES DA LOJA (nome, WhatsApp, logo, banner, textos)
+   9. CONFIGURAÇÕES DA LOJA (cliente: nome, WhatsApp, CNPJ, Sobre, endereço, horário, Instagram). Logo, banner e rodapé estão na seção 10 (aba Dev)
    ============================================================ */
 /* Configurações */
 function setPrev(id, url, empty) {
@@ -520,19 +530,42 @@ $("cf").addEventListener("submit", async (e) => {
   try {
     const row = {
       store_name: $("cname").value.trim() || "R87 Multimarca", whatsapp: $("cwa").value.replace(/\D/g, "") || null,
-      cnpj: $("ccnpj").value.trim() || null, developer_name: $("cdev").value.trim() || null,
-      developer_whatsapp: $("cdevwa").value.replace(/\D/g, "") || null,
+      cnpj: $("ccnpj").value.trim() || null,
       about_text: $("cabout").value.trim() || null, address: $("caddr").value.trim() || null,
       hours: $("chours").value.trim() || null, instagram: $("cig").value.trim() || null,
     };
-    if ($("clogo").files[0]) row.logo_url = await up($("clogo").files[0], true);
-    if ($("cbanner").files[0]) row.banner_url = await up($("cbanner").files[0]);
     const { error } = await db.from("site_settings").update(row).eq("id", 1);
     if (error) throw error;
-    $("clogo").value = ""; $("cbanner").value = "";
     somConcluido(); say("Configurações salvas.", true); await loadAll();
   } catch (x) { say("Erro: " + x.message); }
   $("cbtn").disabled = false;
+});
+/* Aparência (logo e banner) e rodapé "Desenvolvido por": ficam na aba Dev (só o desenvolvedor mexe), cada um com seu salvar */
+$("cfApar").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  say(""); $("cabtn").disabled = true;
+  try {
+    const row = {};
+    if ($("clogo").files[0]) row.logo_url = await up($("clogo").files[0], true);
+    if ($("cbanner").files[0]) row.banner_url = await up($("cbanner").files[0]);
+    if (!Object.keys(row).length) { say("Escolha uma logo ou um banner antes de salvar."); $("cabtn").disabled = false; return; }
+    const { error } = await db.from("site_settings").update(row).eq("id", 1);
+    if (error) throw error;
+    $("clogo").value = ""; $("cbanner").value = "";
+    somConcluido(); say("Logo e banner salvos.", true); await loadAll();
+  } catch (x) { say("Erro: " + x.message); }
+  $("cabtn").disabled = false;
+});
+$("cfRod").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  say(""); $("crbtn").disabled = true;
+  try {
+    const row = { developer_name: $("cdev").value.trim() || null, developer_whatsapp: $("cdevwa").value.replace(/\D/g, "") || null };
+    const { error } = await db.from("site_settings").update(row).eq("id", 1);
+    if (error) throw error;
+    somConcluido(); say("Rodapé salvo.", true); await loadAll();
+  } catch (x) { say("Erro: " + x.message); }
+  $("crbtn").disabled = false;
 });
 
 /* ============================================================
@@ -553,17 +586,78 @@ async function devCall(action, extra) {
   if (!r.ok) { const er = new Error(d.error || "Erro " + r.status); er.status = r.status; throw er; }
   return d;
 }
+/* Botão Voltar da área dev: volta para a aba anterior, com o clique normal (o mesmo dos produtos e do menu) */
+const devVoltar = () => btn("‹ Voltar", "sec", () => { somToque(); openTab(ultimaAba); say(""); }, "Voltar");
 async function devLoad() { devOwners = (await devCall("list")).owners || []; renderDev(); }
 async function devRun(fn, okMsg, snd) {
   say("");
   try { await fn(); await devLoad(); if (okMsg) { if (snd) snd(); say(okMsg, true); } }
   catch (e) { if (e.status === 401) { devPass = ""; renderDev(); } say(e.message); }
 }
+/* Logo da animação de entrada do site (troca pela aba Dev, sem mexer em arquivos).
+   Fica guardada na pasta "intro" das fotos; sem ela o site usa o arquivo logo-entrada.png. */
+const INTRO_BUCKET = "product-images", INTRO_DIR = "intro", INTRO_RE = /\.(png|jpe?g|webp)$/i, INTRO_PADRAO = "logo-entrada.png?v=3";
+async function introFiles() {
+  const { data, error } = await db.storage.from(INTRO_BUCKET).list(INTRO_DIR, { limit: 100, sortBy: { column: "created_at", order: "desc" } });
+  if (error) throw error;
+  return (data || []).filter((x) => INTRO_RE.test(x.name || ""));
+}
+const introUrl = (name) => db.storage.from(INTRO_BUCKET).getPublicUrl(INTRO_DIR + "/" + name).data.publicUrl;
+function introCard() {
+  const prev = h("div", { class: "prev", style: "min-height:120px" }, "Carregando...");
+  const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: "" });
+  let chosen = null;
+  const show = (url) => { prev.textContent = ""; prev.append(h("img", { src: url, alt: "Logo da entrada" })); };
+  const save = btn("Salvar logo da entrada", "", async () => {
+    if (!chosen) return;
+    say(""); save.disabled = true;
+    try {
+      const old = await introFiles();
+      const ext = (chosen.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const { error } = await db.storage.from(INTRO_BUCKET).upload(INTRO_DIR + "/" + Date.now() + "." + ext, chosen, { contentType: chosen.type, cacheControl: "31536000" });
+      if (error) throw error;
+      if (old.length) await db.storage.from(INTRO_BUCKET).remove(old.map((x) => INTRO_DIR + "/" + x.name));
+      chosen = null; file.value = "";
+      somAdicionado(); say("Logo da entrada trocada. Abra o site em aba anônima para ver a animação.", true);
+      await refresh();
+    } catch (e) { save.disabled = false; say("Erro: " + e.message); }
+  });
+  save.disabled = true;
+  const reset = btn("Voltar para a logo padrão", "sec del", () => {
+    somCancelarClique();
+    askConfirm("Voltar para a logo padrão", "A animação de entrada volta a usar o arquivo logo-entrada.png que está no site.", "Voltar", true).then(async (ok) => {
+      if (!ok) return;
+      somCancelado(); say("");
+      try {
+        const old = await introFiles();
+        if (old.length) { const { error } = await db.storage.from(INTRO_BUCKET).remove(old.map((x) => INTRO_DIR + "/" + x.name)); if (error) throw error; }
+        say("Logo da entrada voltou ao padrão.", true); await refresh();
+      } catch (e) { say("Erro: " + e.message); }
+    });
+  });
+  const refresh = async () => {
+    try { const f = await introFiles(); show(f[0] ? introUrl(f[0].name) : INTRO_PADRAO); reset.disabled = !f.length; }
+    catch (e) { show(INTRO_PADRAO); reset.disabled = true; }
+  };
+  file.addEventListener("change", () => {
+    const f = file.files[0]; if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { say("Use uma imagem de até 2 MB."); file.value = ""; return; }
+    say(""); chosen = f; show(URL.createObjectURL(f)); save.disabled = false;
+  });
+  refresh();
+  return h("div", { class: "add" },
+    h("label", { style: "margin-top:0" }, "Logo da animação de entrada"),
+    h("p", { class: "hint" }, "PNG com fundo transparente e letras claras (a tela de entrada é preta), até 2 MB. A troca vale para todos os visitantes."),
+    prev, file,
+    h("div", { style: "display:flex;gap:10px;flex-wrap:wrap;margin-top:12px" }, btn("Escolher imagem", "sec", () => { somToque(); file.click(); }), save, reset));
+}
 function renderDev() {
   const box = $("dev");
   box.textContent = "";
+  $("cfApar").hidden = !devPass; $("cfRod").hidden = !devPass; /* logo, banner e rodapé só aparecem depois da senha dev */
   if (!devPass) {
     const pw = h("input", { type: "password", id: "devpw", autocomplete: "off", placeholder: "Senha dev", "aria-label": "Senha dev" });
+    box.append(h("div", { style: "margin-bottom:12px" }, devVoltar()));
     box.append(h("form", { class: "add", onsubmit: async (e) => {
       e.preventDefault();
       say(""); devPass = pw.value;
@@ -573,13 +667,14 @@ function renderDev() {
   }
   const em = h("input", { type: "email", id: "devemail", placeholder: "E-mail do novo dono", required: "", autocomplete: "off" });
   const sn = h("input", { type: "text", id: "devsenha", placeholder: "Senha do novo dono (mínimo 8 caracteres)", minlength: "8", required: "", autocomplete: "off" });
-  box.append(h("div", { class: "top" }, h("p", { class: "sub", style: "margin:0" }, "Quem pode entrar no painel desta loja."),
+  box.append(h("div", { class: "top" }, h("div", { style: "display:flex;gap:12px;align-items:center;flex-wrap:wrap" }, devVoltar(), h("p", { class: "sub", style: "margin:0" }, "Quem pode entrar no painel desta loja.")),
     btn("Sair da área dev", "sec", () => { somSair(); devPass = ""; devOwners = []; renderDev(); say(""); })));
+  box.append(h("div", { class: "gh" }, "Donos desta loja"));
   box.append(h("form", { class: "add", onsubmit: (e) => {
     e.preventDefault();
     devRun(async () => { await devCall("add", { email: em.value.trim(), ownerPassword: sn.value }); em.value = ""; sn.value = ""; }, "Dono adicionado. Passe o e-mail e a senha para ele.", somAdicionado);
   } }, h("label", { for: "devemail", style: "margin-top:0" }, "Adicionar dono"), em, sn, h("button", { class: "btn", type: "submit", style: "margin-top:12px" }, "Adicionar")));
-  if (!devOwners.length) { box.append(h("p", { class: "sub" }, "Nenhum dono cadastrado.")); return; }
+  if (!devOwners.length) box.append(h("p", { class: "sub" }, "Nenhum dono cadastrado."));
   devOwners.forEach((o) => box.append(h("div", { class: "row" },
     h("div", { class: "l" }, h("div", {}, h("b", {}, o.email || "(sem e-mail)"),
       h("div", { class: "sub", style: "margin:0" }, o.last_sign_in_at ? "Último acesso: " + fmtDate(o.last_sign_in_at) : "Ainda não entrou")),
@@ -587,6 +682,8 @@ function renderDev() {
     h("div", { class: "r" },
       btn("Nova senha", "sec", () => (somToque(), askText("Nova senha", "Nova senha para " + o.email + " (mínimo 8 caracteres)", "").then((p) => { if (p && p.trim()) devRun(() => devCall("password", { user_id: o.user_id, ownerPassword: p.trim() }), "Senha trocada.", somChave); }))),
       btn("Excluir", "sec del", () => (somCancelarClique(), askConfirm("Excluir acesso", 'Excluir o acesso de "' + o.email + '"? Esse e-mail não poderá mais entrar no painel.', "Excluir", true).then((ok) => { if (ok) { somCancelado(); devRun(() => devCall("remove", { user_id: o.user_id }), "Acesso excluído."); } })))))));
+  box.append(h("div", { class: "gh" }, "Entrada do site"));
+  box.append(introCard());
 }
 
 /* ============================================================
