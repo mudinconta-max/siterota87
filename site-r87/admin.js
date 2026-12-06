@@ -529,7 +529,7 @@ $("cf").addEventListener("submit", async (e) => {
   say(""); $("cbtn").disabled = true;
   try {
     const row = {
-      store_name: $("cname").value.trim() || "R87 Multimarca", whatsapp: $("cwa").value.replace(/\D/g, "") || null,
+      store_name: $("cname").value.trim() || "MUDIN DEV", whatsapp: $("cwa").value.replace(/\D/g, "") || null,
       cnpj: $("ccnpj").value.trim() || null,
       about_text: $("cabout").value.trim() || null, address: $("caddr").value.trim() || null,
       hours: $("chours").value.trim() || null, instagram: $("cig").value.trim() || null,
