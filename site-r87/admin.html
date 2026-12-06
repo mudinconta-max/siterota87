@@ -8,7 +8,7 @@
 <script>try{var t=localStorage.getItem("r87theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>Painel do dono — R87 Multimarca</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <header class="hd">
@@ -92,14 +92,6 @@
     <div id="tab-cfg" hidden>
       <form id="cf">
         <section class="card">
-          <h2>Aparência</h2>
-          <p class="hint">Logo: PNG com fundo transparente e letras claras (o topo da loja é preto). Banner: imagem larga, de preferência 1920 x 600.</p>
-          <div class="up2">
-            <div class="upb"><b>Logo</b><div class="prev" id="plogo">Sem logo</div><label class="btn sec" for="clogo">Escolher logo</label><input id="clogo" type="file" accept="image/*" hidden></div>
-            <div class="upb"><b>Banner</b><div class="prev ban" id="pban">Sem banner</div><label class="btn sec" for="cbanner">Escolher banner</label><input id="cbanner" type="file" accept="image/*" hidden></div>
-          </div>
-        </section>
-        <section class="card">
           <h2>Dados da loja</h2>
           <label for="cname">Nome da loja</label>
           <input id="cname" type="text">
@@ -122,26 +114,42 @@
           <label for="cabout">Texto (parágrafos separados por linha em branco)</label>
           <textarea id="cabout" rows="5"></textarea>
         </section>
-        <section class="card">
-          <h2>Rodapé "Desenvolvido por"</h2>
-          <label for="cdev">Nome</label>
-          <input id="cdev" type="text">
-          <label for="cdevwa">WhatsApp (só números)</label>
-          <input id="cdevwa" type="text" inputmode="numeric">
-        </section>
         <button class="btn" id="cbtn" type="submit">Salvar configurações</button>
       </form>
     </div>
 
     <div id="tab-dev" hidden>
       <div id="dev"></div>
+      <form id="cfApar" hidden>
+        <div class="gh">Aparência da loja</div>
+        <section class="card">
+          <h2>Logo e banner da loja</h2>
+          <p class="hint">Logo: PNG com fundo transparente e letras claras (o topo da loja é preto). Banner: imagem larga, de preferência 1920 x 600.</p>
+          <div class="up2">
+            <div class="upb"><b>Logo</b><div class="prev" id="plogo">Sem logo</div><label class="btn sec" for="clogo">Escolher logo</label><input id="clogo" type="file" accept="image/*" hidden></div>
+            <div class="upb"><b>Banner</b><div class="prev ban" id="pban">Sem banner</div><label class="btn sec" for="cbanner">Escolher banner</label><input id="cbanner" type="file" accept="image/*" hidden></div>
+          </div>
+        <button class="btn" id="cabtn" type="submit">Salvar logo e banner</button>
+        </section>
+      </form>
+      <form id="cfRod" hidden>
+        <div class="gh">Rodapé</div>
+        <section class="card">
+          <h2>Rodapé "Desenvolvido por"</h2>
+          <label for="cdev">Nome</label>
+          <input id="cdev" type="text">
+          <label for="cdevwa">WhatsApp (só números)</label>
+          <input id="cdevwa" type="text" inputmode="numeric">
+        <button class="btn" id="crbtn" type="submit">Salvar rodapé</button>
+        </section>
+      </form>
     </div>
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=11" charset="utf-8"></script>
-<script src="dialog.js?v=11" charset="utf-8"></script>
+<script src="config.js?v=16" charset="utf-8"></script>
+<script src="dialog.js?v=16" charset="utf-8"></script>
 <script>if(typeof supabase==='undefined'||typeof SUPABASE_URL==='undefined'){document.body.insertAdjacentHTML('afterbegin','<p style="padding:20px;color:#b00020">Erro: não carreguei a biblioteca do Supabase ou o config.js. Confira se todos os arquivos estão na mesma pasta e se há internet.</p>')}</script>
-<script src="admin.js?v=11" charset="utf-8"></script>
+<script src="admin.js?v=16" charset="utf-8"></script>
 </body>
 </html>
