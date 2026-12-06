@@ -46,7 +46,7 @@ function h(t, a = {}, ...k) {
   return e;
 }
 let cats = [], prods = [], cfg = {}, editing = null, photos = [], removed = [];
-const say = (t, ok) => { const m = $("msg"); m.textContent = t || ""; m.className = "msg " + (t ? (ok ? "ok" : "err") : ""); };
+const say = (t, ok) => { if (t && !ok) somErro(); const m = $("msg"); m.textContent = t || ""; m.className = "msg " + (t ? (ok ? "ok" : "err") : ""); };
 const num = (v) => parseFloat(String(v).trim().replace(/\./g, "").replace(",", "."));
 const brl = (n) => "R$ " + Number(n).toFixed(2).replace(".", ",");
 const btn = (text, cls, fn, label) => h("button", { type: "button", class: "btn " + cls, onclick: fn, ...(label ? { "aria-label": label } : {}) }, text);
@@ -68,30 +68,42 @@ async function route(session) {
   if (error || !data) {
     await db.auth.signOut();
     $("login").hidden = false; $("panel").hidden = true;
-    $("loginMsg").textContent = error ? "Erro ao verificar permissão: " + error.message : "Acesso negado.";
+    $("loginMsg").textContent = error ? "Erro ao verificar permissão: " + error.message : "Acesso negado."; somErro();
     return;
   }
   $("login").hidden = true; $("panel").hidden = false;
   try { openTab(localStorage.getItem("r87tab") || "cats"); } catch (e) { openTab("cats"); }
   await loadAll();
 }
+/* Olhinho da senha: mostra/esconde o que o dono digita (funciona no celular e no PC) */
+const EYE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.9 10.9 0 0112 19C5 19 1 12 1 12a19.8 19.8 0 015.06-5.94M9.9 4.24A10.4 10.4 0 0112 4c7 0 11 8 11 8a19.9 19.9 0 01-3.17 4.19M14.12 14.12A3 3 0 119.88 9.88"/><path d="M1 1l22 22"/></svg>';
+function senhaVisivel(v) {
+  $("senha").type = v ? "text" : "password";
+  const b = $("verSenha"); b.innerHTML = v ? EYE_OFF : EYE;
+  b.setAttribute("aria-label", v ? "Esconder senha" : "Mostrar senha"); b.setAttribute("aria-pressed", v ? "true" : "false");
+}
+senhaVisivel(false);
+$("verSenha").addEventListener("click", () => { senhaVisivel($("senha").type === "password"); $("senha").focus(); });
+$("loginForm").addEventListener("submit", () => senhaVisivel(false));
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   let lk = {};
   try { lk = JSON.parse(localStorage.getItem("r87lock") || "{}"); } catch (x) {}
-  if (lk.until && Date.now() < lk.until) { $("loginMsg").textContent = "Muitas tentativas. Aguarde " + Math.ceil((lk.until - Date.now()) / 1000) + " segundos."; return; }
+  if (lk.until && Date.now() < lk.until) { $("loginMsg").textContent = "Muitas tentativas. Aguarde " + Math.ceil((lk.until - Date.now()) / 1000) + " segundos."; somErro(); return; }
   $("loginMsg").textContent = ""; $("loginBtn").disabled = true;
   const { data, error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("senha").value });
   $("loginBtn").disabled = false;
   if (error) {
     const f = (lk.fails || 0) + 1;
     try { localStorage.setItem("r87lock", JSON.stringify(f >= 5 ? { fails: 0, until: Date.now() + 60000 } : { fails: f })); } catch (x) {}
-    $("loginMsg").textContent = "Não foi possível entrar. Confira o e-mail, a senha e a internet.";
+    $("loginMsg").textContent = "Não foi possível entrar. Confira o e-mail, a senha e a internet."; somErro();
     return;
   }
   try { localStorage.removeItem("r87lock"); } catch (x) {}
   $("senha").value = "";
   await route(data.session);
+  if (!$("panel").hidden) somEntrar();
 });
 $("logout").addEventListener("click", async () => { await db.auth.signOut(); await route(null); });
 const TABS = ["cats", "prods", "cfg", "orders"];
@@ -357,7 +369,7 @@ function showToast(t) {
   toastT = setTimeout(() => toast.classList.remove("on"), 7000);
 }
 /* ============================================================
-   8b. AVISO SONORO E VISUAL DE PEDIDO NOVO (beep, notifyNew; a verificação roda a cada 8000 ms)
+   8b. SONS DO PAINEL: aviso de pedido novo (beep, notifyNew; verificação a cada 8000 ms), erro, entrar e botões dos pedidos
    ============================================================ */
 /* Celular só toca som se o áudio for liberado por um toque do dono; liberamos no primeiro toque na página */
 let ac = null;
@@ -371,6 +383,35 @@ function audioOn() {
   } catch (e) { return null; }
 }
 ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => document.addEventListener(ev, audioOn, { passive: true }));
+/* Som de erro (login errado, campo inválido, falha ao salvar): dois tons graves descendo */
+function somErro() {
+  try {
+    const c = audioOn(); if (!c) return;
+    [[0, 230, 170, 0.12], [0.14, 200, 130, 0.18]].forEach(([t0, f1, f2, d]) => {
+      const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + t0;
+      o.type = "square"; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + d);
+      o.connect(g); g.connect(c.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.start(t); o.stop(t + d + 0.02);
+    });
+  } catch (e) {}
+}
+/* Sons leves do painel: entrar, botões dos pedidos (iniciar, entregue, cancelar) e confirmações.
+   tom() faz um bipe que sobe ou desce; volumes baixos de propósito */
+function tom(c, t0, f1, f2, dur, tipo, vol) {
+  const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + t0;
+  o.type = tipo; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  o.connect(g); g.connect(c.destination);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+const som = (fn) => { const c = audioOn(); if (c) try { fn(c); } catch (e) {} };
+const somEntrar = () => som((c) => { tom(c, 0, 392, 392, 0.1, "triangle", 0.18); tom(c, 0.1, 523, 523, 0.1, "triangle", 0.18); tom(c, 0.2, 659, 659, 0.2, "triangle", 0.18); });
+const somAtender = () => som((c) => { tom(c, 0, 500, 700, 0.09, "sine", 0.18); tom(c, 0.09, 700, 900, 0.1, "sine", 0.18); });
+const somEntregueClique = () => som((c) => { tom(c, 0, 880, 880, 0.08, "sine", 0.18); tom(c, 0.08, 1175, 1175, 0.12, "sine", 0.18); });
+const somCancelarClique = () => som((c) => { tom(c, 0, 400, 300, 0.1, "triangle", 0.2); });
+const somConcluido = () => som((c) => { [523, 659, 784, 1047].forEach((f, i) => tom(c, i * 0.09, f, f, 0.14, "triangle", 0.18)); });
+const somCancelado = () => som((c) => { tom(c, 0, 420, 140, 0.22, "triangle", 0.26); tom(c, 0.12, 260, 90, 0.2, "triangle", 0.18); });
 function beep() {
   try {
     const c = audioOn(); if (!c) return;
@@ -426,7 +467,7 @@ function renderOrders() {
   });
 }
 function finishOrder(o, title, text, ok, danger) {
-  askConfirm(title, text, ok, danger).then((yes) => { if (yes) { openOrder = null; run(db.from("orders").delete().eq("id", o.id)); } });
+  askConfirm(title, text, ok, danger).then((yes) => { if (yes) { if (danger) somCancelado(); else somConcluido(); openOrder = null; run(db.from("orders").delete().eq("id", o.id)); } });
 }
 function orderDetail(o) {
   const d = h("div", { class: "od" });
@@ -436,9 +477,9 @@ function orderDetail(o) {
       h("div", { class: "sub", style: "margin:0" }, "Qtd: " + i.qty + " · " + brl(i.price * i.qty))))));
   d.append(h("div", { style: "font-weight:700;margin:12px 0" }, "Total: " + brl(o.total)));
   const b = h("div", { class: "r", style: "flex-wrap:wrap" });
-  if (o.status !== "atendido") b.append(btn("Iniciar atendimento", "sec", () => run(db.from("orders").update({ status: "atendido" }).eq("id", o.id))));
-  b.append(btn("Entregue", "", () => finishOrder(o, "Pedido entregue", "Marcar o pedido " + o.code + " como entregue? Ele sai da lista e não fica no histórico.", "Entregue", false)));
-  b.append(btn("Cancelar pedido", "sec del", () => finishOrder(o, "Cancelar pedido", "Cancelar o pedido " + o.code + "? Ele sai da lista e não fica no histórico.", "Cancelar pedido", true)));
+  if (o.status !== "atendido") b.append(btn("Iniciar atendimento", "sec", () => { somAtender(); run(db.from("orders").update({ status: "atendido" }).eq("id", o.id)); }));
+  b.append(btn("Entregue", "", () => { somEntregueClique(); finishOrder(o, "Pedido entregue", "Marcar o pedido " + o.code + " como entregue? Ele sai da lista e não fica no histórico.", "Entregue", false); }));
+  b.append(btn("Cancelar pedido", "sec del", () => { somCancelarClique(); finishOrder(o, "Cancelar pedido", "Cancelar o pedido " + o.code + "? Ele sai da lista e não fica no histórico.", "Cancelar pedido", true); }));
   d.append(b);
   return d;
 }
