@@ -49,6 +49,19 @@ const grid = (list, wrap) => h("div", { class: "gr" + (wrap ? " wrap" : "") }, l
    4. TELA DE ENTRADA (logo animada ao abrir o site)
    ============================================================ */
 /* Tela de entrada: usa a logo fixa logo-entrada.png (não muda com a logo das Configurações) */
+/* Logo da entrada: usa a que o dev enviou pela aba Dev (pasta "intro" das fotos); se não houver, usa logo-entrada.png */
+const LOGO_PADRAO = "logo-entrada.png?v=3";
+async function introLogoUrl() {
+  try {
+    const r = await Promise.race([
+      db.storage.from("product-images").list("intro", { limit: 100, sortBy: { column: "created_at", order: "desc" } }),
+      new Promise((res) => setTimeout(() => res(null), 1500)),
+    ]);
+    const f = r && r.data && r.data.find((x) => /\.(png|jpe?g|webp)$/i.test(x.name || ""));
+    if (f) return db.storage.from("product-images").getPublicUrl("intro/" + f.name).data.publicUrl;
+  } catch (e) {}
+  return LOGO_PADRAO;
+}
 const intro = (() => {
   const el = $("#intro");
   const none = { setLogo() {}, finish() {}, close() {} };
@@ -58,7 +71,6 @@ const intro = (() => {
   if (seen) { el.remove(); return none; }
   const box = $("#introLogo");
   let cached = "", shownAt = 0, closed = false;
-  cached = "logo-entrada.png?v=3";
   const textLogo = () => h("div", { class: "lg", style: "align-items:center" }, h("b", { style: "font-size:64px" }, "R87"), h("i", { style: "font-size:13px" }, "MULTIMARCA"));
   const go = (node) => {
     if (closed) return;
@@ -71,7 +83,7 @@ const intro = (() => {
     const im = new Image();
     im.alt = "";
     im.onload = () => go(im);
-    im.onerror = () => go(textLogo());
+    im.onerror = () => { if (url.indexOf("logo-entrada.png") === -1) show(LOGO_PADRAO); else go(textLogo()); };
     im.src = url;
   };
   const close = () => {
@@ -84,7 +96,7 @@ const intro = (() => {
   };
   el.addEventListener("click", close);
   document.body.classList.add("sp-lock");
-  if (cached) show(cached);
+  introLogoUrl().then(show);
   setTimeout(close, 7000);
   return {
     close,
@@ -163,7 +175,7 @@ async function checkout(items, name, fromCart) {
   notice("Pedido enviado", "Seu pedido nº " + code + (saved ? " foi registrado." : " foi preparado.") + " Conclua o envio na conversa do WhatsApp.");
 }
 /* ============================================================
-   7. SOM E ANIMAÇÃO DO CARRINHO (plop/fly = colocar; somMais/somMenos/somLixeira = mudar quantidade e remover; somClique = navegação; somVoltar, somCarrinho, somDono = voltar, ícone do carrinho, ícone do dono; somErro = dado errado)
+   7. SOM E ANIMAÇÃO DO CARRINHO (plop/fly = colocar; somMais/somMenos/somLixeira = mudar quantidade e remover; somClique = navegação; somVoltar, somCarrinho = voltar e ícone do carrinho; o ícone do dono usa o clique normal (somClique); somErro = dado errado)
    ============================================================ */
 /* Som e animação do carrinho (o áudio é liberado no primeiro toque, exigência do celular) */
 let ac = null;
@@ -221,25 +233,25 @@ function somLixeira() {
   try { tom(c, 0, 420, 140, 0.22, "triangle", 0.28); tom(c, 0.12, 260, 90, 0.2, "triangle", 0.2); } catch (e) {}
 }
 
-/* Som de clique na navegação: menu do topo (inclui itens que o dono criar), categorias, "Ver todos" e cartões de produto.
+/* Som de clique na navegação: menu do topo (inclui itens que o dono criar), categorias, "Ver todos", cartões de produto,
+   tamanhos, botões do WhatsApp, botões de contato, links do rodapé e botões das janelas de aviso.
    Para tirar o som, apague este bloco; para mudar o volume, mexa no 0.12 */
 function somClique() { const c = audioOn(); if (c) try { tom(c, 0, 700, 520, 0.06, "sine", 0.12); } catch (e) {} }
 document.addEventListener("click", (e) => {
-  if (e.target.closest && e.target.closest("#nav a, #nav button, #mn, a.cd, a.vt")) somClique();
+  if ((e.composedPath ? e.composedPath() : []).some((n) => n.matches && n.matches("#nav a, #nav button, #mn, #theme, a.cd, a.vt, .szb, .gw, a.cbtn, .ft a, .dbtn button"))) somClique();
 }, { passive: true });
 
 /* Sons do botão Voltar, do ícone do carrinho e do ícone do dono (cada um diferente dos outros) */
 function somVoltar() { const c = audioOn(); if (c) try { tom(c, 0, 440, 330, 0.08, "triangle", 0.2); tom(c, 0.08, 330, 250, 0.1, "triangle", 0.18); } catch (e) {} }
 function somCarrinho() { const c = audioOn(); if (c) try { tom(c, 0, 1000, 1000, 0.12, "sine", 0.2); tom(c, 0.09, 1500, 1500, 0.2, "sine", 0.2); } catch (e) {} }
-function somDono() { const c = audioOn(); if (c) try { tom(c, 0, 523, 523, 0.09, "triangle", 0.2); tom(c, 0.09, 659, 659, 0.09, "triangle", 0.2); tom(c, 0.18, 784, 784, 0.18, "triangle", 0.2); } catch (e) {} }
 document.addEventListener("click", (e) => {
   const t = e.target.closest ? e.target : null; if (!t) return;
   if (t.closest('a[href="#carrinho"]')) { somCarrinho(); return; }
   const dono = t.closest('a[href="admin.html"]');
   if (dono) {
-    somDono();
+    somClique();
     /* espera o som tocar antes de abrir o painel (clique normal; ctrl/botão do meio abrem sem espera) */
-    if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); setTimeout(() => { location.href = "admin.html"; }, 350); }
+    if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); setTimeout(() => { location.href = "admin.html"; }, 150); }
   }
 });
 
@@ -373,7 +385,7 @@ function viewContato(m) {
     cfg.hours ? h("div", { class: "ci", style: "align-items:center;text-align:center;border:0" }, h("b", {}, "Horário de atendimento"), h("span", {}, cfg.hours)) : null)));
 }
 /* ============================================================
-   10. MENU DO TOPO (buildNav), DESENHAR A TELA (render) E RODAPÉ (footer)
+   10. MENU DO TOPO (buildNav), DESENHAR A TELA (render), RODAPÉ (footer) E MODO CLARO/ESCURO (10b)
    ============================================================ */
 function buildNav() {
   const nav = $("#nav"), mn = $("#mn");
@@ -417,6 +429,29 @@ function footer() {
       n ? h("a", { href: "https://wa.me/" + n, target: "_blank", rel: "noopener" }, cfg.developer_name) : cfg.developer_name));
   }
 }
+/* ============================================================
+   10b. MODO CLARO / ESCURO (botão de sol e lua no topo; segue o aparelho e o cliente pode trocar)
+   ============================================================ */
+const MQ = window.matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : MQ.matches);
+function paintTheme() {
+  const b = $("#theme"), d = isDark();
+  if (!b) return;
+  b.innerHTML = d
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  b.setAttribute("aria-label", d ? "Mudar para o modo claro" : "Mudar para o modo escuro");
+  b.title = d ? "Modo claro" : "Modo escuro";
+}
+if ($("#theme")) $("#theme").addEventListener("click", () => {
+  const t = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("r87theme", t); } catch (e) {}
+  paintTheme();
+});
+if (MQ.addEventListener) MQ.addEventListener("change", paintTheme);
+paintTheme();
+
 /* ============================================================
    11. NAVEGAÇÃO E INICIALIZAÇÃO (carrega dados do banco e abre o site)
    ============================================================ */
