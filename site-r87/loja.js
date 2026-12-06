@@ -100,7 +100,7 @@ const intro = (() => {
    ============================================================ */
 const stack = [location.hash];
 const back = () => {
-  const b = h("button", { type: "button", class: "bk", "aria-label": "Voltar", onclick: () => { if (stack.length > 1) history.back(); else location.hash = ""; } });
+  const b = h("button", { type: "button", class: "bk", "aria-label": "Voltar", onclick: () => { somVoltar(); if (stack.length > 1) history.back(); else location.hash = ""; } });
   b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5l-7 7 7 7"/></svg><span>Voltar</span>';
   return h("div", { style: "text-align:left" }, b);
 };
@@ -163,7 +163,7 @@ async function checkout(items, name, fromCart) {
   notice("Pedido enviado", "Seu pedido nº " + code + (saved ? " foi registrado." : " foi preparado.") + " Conclua o envio na conversa do WhatsApp.");
 }
 /* ============================================================
-   7. SOM E ANIMAÇÃO AO COLOCAR NO CARRINHO (plop = som, fly = bolinha)
+   7. SOM E ANIMAÇÃO DO CARRINHO (plop/fly = colocar; somMais/somMenos/somLixeira = mudar quantidade e remover; somClique = navegação; somVoltar, somCarrinho, somDono = voltar, ícone do carrinho, ícone do dono; somErro = dado errado)
    ============================================================ */
 /* Som e animação do carrinho (o áudio é liberado no primeiro toque, exigência do celular) */
 let ac = null;
@@ -206,6 +206,46 @@ function fly(from) {
     an.onfinish = () => { ball.remove(); bump(); };
   } catch (e) { bump(); }
 }
+/* Sons do carrinho: tom() faz um bipe que sobe ou desce; up/down/lixeira usam ele */
+function tom(c, t0, f1, f2, dur, tipo, vol) {
+  const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + t0;
+  o.type = tipo; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  o.connect(g); g.connect(c.destination);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function somMais() { const c = audioOn(); if (c) try { tom(c, 0, 600, 900, 0.1, "sine", 0.22); } catch (e) {} }
+function somMenos() { const c = audioOn(); if (c) try { tom(c, 0, 600, 380, 0.1, "sine", 0.22); } catch (e) {} }
+function somLixeira() {
+  const c = audioOn(); if (!c) return;
+  try { tom(c, 0, 420, 140, 0.22, "triangle", 0.28); tom(c, 0.12, 260, 90, 0.2, "triangle", 0.2); } catch (e) {}
+}
+
+/* Som de clique na navegação: menu do topo (inclui itens que o dono criar), categorias, "Ver todos" e cartões de produto.
+   Para tirar o som, apague este bloco; para mudar o volume, mexa no 0.12 */
+function somClique() { const c = audioOn(); if (c) try { tom(c, 0, 700, 520, 0.06, "sine", 0.12); } catch (e) {} }
+document.addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest("#nav a, #nav button, #mn, a.cd, a.vt")) somClique();
+}, { passive: true });
+
+/* Sons do botão Voltar, do ícone do carrinho e do ícone do dono (cada um diferente dos outros) */
+function somVoltar() { const c = audioOn(); if (c) try { tom(c, 0, 440, 330, 0.08, "triangle", 0.2); tom(c, 0.08, 330, 250, 0.1, "triangle", 0.18); } catch (e) {} }
+function somCarrinho() { const c = audioOn(); if (c) try { tom(c, 0, 1000, 1000, 0.12, "sine", 0.2); tom(c, 0.09, 1500, 1500, 0.2, "sine", 0.2); } catch (e) {} }
+function somDono() { const c = audioOn(); if (c) try { tom(c, 0, 523, 523, 0.09, "triangle", 0.2); tom(c, 0.09, 659, 659, 0.09, "triangle", 0.2); tom(c, 0.18, 784, 784, 0.18, "triangle", 0.2); } catch (e) {} }
+document.addEventListener("click", (e) => {
+  const t = e.target.closest ? e.target : null; if (!t) return;
+  if (t.closest('a[href="#carrinho"]')) { somCarrinho(); return; }
+  const dono = t.closest('a[href="admin.html"]');
+  if (dono) {
+    somDono();
+    /* espera o som tocar antes de abrir o painel (clique normal; ctrl/botão do meio abrem sem espera) */
+    if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); setTimeout(() => { location.href = "admin.html"; }, 350); }
+  }
+});
+
+/* Som de erro (dado errado ou faltando): dois tons graves descendo */
+function somErro() { const c = audioOn(); if (c) try { tom(c, 0, 230, 170, 0.12, "square", 0.1); tom(c, 0.14, 200, 130, 0.18, "square", 0.1); } catch (e) {} }
+
 /* ============================================================
    8. CARRINHO: adicionar item (add) e mudar quantidade (chg)
    ============================================================ */
@@ -215,7 +255,11 @@ function add(it) {
   if (f) f.qty += 1; else cart.push(it);
   save();
 }
-const chg = (ix, d) => { cart[ix].qty += d; if (cart[ix].qty < 1) cart.splice(ix, 1); save(); render(); };
+const chg = (ix, d) => {
+  cart[ix].qty += d;
+  if (cart[ix].qty < 1) { cart.splice(ix, 1); somLixeira(); } else if (d > 0) somMais(); else somMenos();
+  save(); render();
+};
 
 /* ============================================================
    9. TELAS DO SITE: viewHome, viewCat, viewProd (botões do produto), viewCart, viewOfertas, viewSobre, viewContato
@@ -261,7 +305,7 @@ function viewProd(m, id) {
   });
   const ok = () => {
     const miss = ps.filter((x, gi) => x.sizes.length && !sel[gi]).map((x) => x.name).filter(Boolean);
-    if (ps.some((x, gi) => x.sizes.length && !sel[gi])) { warn.textContent = "Escolha o tamanho" + (miss.length ? " de: " + miss.join(", ") : "") + "."; return false; }
+    if (ps.some((x, gi) => x.sizes.length && !sel[gi])) { warn.textContent = "Escolha o tamanho" + (miss.length ? " de: " + miss.join(", ") : "") + "."; somErro(); return false; }
     warn.textContent = ""; return true;
   };
   const item = () => ({ id: p.id, name: p.name, price: p.price, qty: 1, img: p.image_urls[0] || "", picks: ps.map((x, gi) => ({ part: x.name, size: sel[gi] })).filter((k) => k.size) });
@@ -269,7 +313,7 @@ function viewProd(m, id) {
     h("h1", {}, p.name), p.old_price ? h("s", {}, brl(p.old_price)) : null, h("h2", { style: "margin:4px 0 16px" }, brl(p.price)),
     groups, warn,
     h("button", { class: "btn full", type: "button", onclick: (e) => { if (ok()) { add(item()); fly(e.currentTarget); } } }, "Colocar no carrinho"),
-    h("button", { class: "btn sec full", type: "button", onclick: () => { if (ok()) { add(item()); location.hash = "carrinho"; } } }, "Comprar"),
+    h("button", { class: "btn sec full", type: "button", onclick: () => { if (ok()) { add(item()); somCarrinho(); location.hash = "carrinho"; } } }, "Comprar"),
     h("button", { class: "gw", type: "button", onclick: () => { if (ok()) askName().then((nm) => { if (nm && nm.trim()) checkout([item()], nm, false); }); } }, "Finalizar no WhatsApp"),
     h("h3", {}, "Descrição do produto"), h("p", { class: "sub" }, p.description || "Sem descrição disponível.")));
 }
@@ -291,7 +335,7 @@ function viewCart(m) {
   const warnN = h("div", { class: "msg err", role: "alert" });
   box.append(h("div", { class: "tot" }, h("div", { style: "display:flex;justify-content:space-between;font-size:24px;font-weight:700;margin-bottom:16px" }, h("span", {}, "Total:"), h("span", {}, brl(tot))),
     h("label", { for: "nm", style: "margin-top:0" }, "Seu nome (obrigatório)"), nm, warnN,
-    h("button", { class: "gw", type: "button", style: "margin:0", onclick: () => { if (!nm.value.trim()) { warnN.textContent = "Digite seu nome para enviar o pedido."; nm.focus(); return; } warnN.textContent = ""; checkout(cart, nm.value, true); } }, "Finalizar compra pelo WhatsApp")));
+    h("button", { class: "gw", type: "button", style: "margin:0", onclick: () => { if (!nm.value.trim()) { warnN.textContent = "Digite seu nome para enviar o pedido."; somErro(); nm.focus(); return; } warnN.textContent = ""; checkout(cart, nm.value, true); } }, "Finalizar compra pelo WhatsApp")));
   m.append(box);
 }
 const page = (title, ...kids) => h("div", { class: "ct" }, back(), h("h1", { style: "text-align:center" }, title), ...kids);
