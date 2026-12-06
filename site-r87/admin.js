@@ -2,7 +2,7 @@
    PAINEL DO DONO - ÍNDICE DESTE ARQUIVO
    1. Conexão e tema claro/escuro   2. Ajudantes e estado   3. Login, abas e carregamento
    4. Categorias   5. Fotos   6. Produtos (lista e formulário)   7. Peças e tamanhos
-   8. Pedidos (lista, aviso sonoro, detalhe)   9. Configurações da loja   10. Inicialização
+   8. Pedidos (lista, aviso sonoro, detalhe)   9. Configurações da loja   10. Área dev   11. Inicialização
    Dica: use Ctrl+F e procure pelo número ou nome da seção.
    ============================================================ */
 
@@ -105,15 +105,16 @@ $("loginForm").addEventListener("submit", async (e) => {
   await route(data.session);
   if (!$("panel").hidden) somEntrar();
 });
-$("logout").addEventListener("click", async () => { await db.auth.signOut(); await route(null); });
-const TABS = ["cats", "prods", "cfg", "orders"];
+$("logout").addEventListener("click", async () => { somSair(); devPass = ""; await db.auth.signOut(); await route(null); });
+const TABS = ["cats", "prods", "cfg", "orders", "dev"];
 function openTab(k) {
   if (!TABS.includes(k)) k = "cats";
   document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("on", x.dataset.tab === k));
   TABS.forEach((t) => { $("tab-" + t).hidden = t !== k; });
+  if (k === "dev") renderDev();
   try { localStorage.setItem("r87tab", k); } catch (e) {}
 }
-document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { openTab(b.dataset.tab); say(""); }));
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { somToque(); openTab(b.dataset.tab); say(""); }));
 
 async function loadAll() {
   const [c, p, s] = await Promise.all([
@@ -151,7 +152,7 @@ function renderCats() {
       h("div", { class: "l" }, h("div", { class: "mv" }, up, dn), h("b", {}, c.name), c.is_promo ? h("span", { class: "tag" }, "Promoção") : null),
       h("div", { class: "r" }, h("label", { class: "ck", style: "margin:0;font-size:13px" }, ck, "Visível"),
         btn("Editar", "sec", () => askText("Renomear categoria", "Novo nome da categoria", c.name).then((n) => { if (n && n.trim() && n.trim() !== c.name) run(db.from("categories").update({ name: n.trim() }).eq("id", c.id)); })),
-        btn("Excluir", "sec del", () => askConfirm("Excluir categoria", 'Excluir "' + c.name + '"? Os produtos dentro dela também serão excluídos.', "Excluir", true).then((ok) => { if (ok) run(db.from("categories").delete().eq("id", c.id)); })))));
+        btn("Excluir", "sec del", () => (somCancelarClique(), askConfirm("Excluir categoria", 'Excluir "' + c.name + '"? Os produtos dentro dela também serão excluídos.', "Excluir", true).then((ok) => { if (ok) { somCancelado(); run(db.from("categories").delete().eq("id", c.id)); } }))))));
   });
 }
 $("addForm").addEventListener("submit", async (e) => {
@@ -162,12 +163,13 @@ $("addForm").addEventListener("submit", async (e) => {
   const { error } = await db.from("categories").insert({ name, is_promo: $("newPromo").checked, position: cats.length });
   if (error) { say("Erro ao adicionar: " + error.message); return; }
   $("newName").value = ""; $("newPromo").checked = false;
-  say("Categoria adicionada.", true);
+  somAdicionado(); say("Categoria adicionada.", true);
   await loadAll();
 });
 async function move(i, d) {
   const j = i + d;
   if (j < 0 || j >= cats.length) return;
+  if (d < 0) somSobe(); else somDesce();
   const arr = cats.slice();
   [arr[i], arr[j]] = [arr[j], arr[i]];
   const ch = arr.map((c, idx) => ({ c, idx })).filter(({ c, idx }) => c.position !== idx);
@@ -238,6 +240,7 @@ function renderProds() {
 async function moveProd(catId, i, d) {
   const same = prods.filter((p) => p.category_id === catId), k = i + d;
   if (k < 0 || k >= same.length) return;
+  if (d < 0) somSobe(); else somDesce();
   const arr = same.slice();
   [arr[i], arr[k]] = [arr[k], arr[i]];
   const ch = arr.map((p, idx) => ({ p, idx })).filter(({ p, idx }) => p.position !== idx);
@@ -300,7 +303,9 @@ $("pfiles").addEventListener("change", (e) => {
 });
 renderPhotos();
 async function delProd(p) {
+  somCancelarClique();
   if (!(await askConfirm("Excluir produto", 'Excluir "' + p.name + '"? As fotos dele também serão apagadas.', "Excluir", true))) return;
+  somCancelado();
   const { error } = await db.from("products").delete().eq("id", p.id);
   if (error) say("Erro: " + error.message); else await rmFiles(p.image_urls);
   await loadAll();
@@ -345,7 +350,7 @@ $("pf").addEventListener("submit", async (e) => {
     if (isNaN(row.price) || (row.old_price !== null && isNaN(row.old_price))) throw new Error("Preço inválido.");
     const r = editing ? await db.from("products").update(row).eq("id", editing.id) : await db.from("products").insert({ ...row, position: 0 });
     if (r.error) throw r.error;
-    const gone = removed.slice(); resetForm(); await rmFiles(gone); say("Produto salvo.", true); await loadAll();
+    const gone = removed.slice(); resetForm(); await rmFiles(gone); somAdicionado(); say("Produto salvo.", true); await loadAll();
   } catch (x) { say("Erro: " + x.message); }
   $("pbtn").disabled = false;
 });
@@ -411,6 +416,13 @@ const somAtender = () => som((c) => { tom(c, 0, 500, 700, 0.09, "sine", 0.18); t
 const somEntregueClique = () => som((c) => { tom(c, 0, 880, 880, 0.08, "sine", 0.18); tom(c, 0.08, 1175, 1175, 0.12, "sine", 0.18); });
 const somCancelarClique = () => som((c) => { tom(c, 0, 400, 300, 0.1, "triangle", 0.2); });
 const somConcluido = () => som((c) => { [523, 659, 784, 1047].forEach((f, i) => tom(c, i * 0.09, f, f, 0.14, "triangle", 0.18)); });
+const somToque = () => som((c) => { tom(c, 0, 700, 520, 0.06, "sine", 0.12); });
+const somDevEntrar = () => som((c) => { tom(c, 0, 523, 523, 0.08, "triangle", 0.18); tom(c, 0.08, 784, 784, 0.08, "triangle", 0.18); tom(c, 0.16, 1047, 1047, 0.22, "triangle", 0.18); });
+const somAdicionado = () => som((c) => { tom(c, 0, 659, 659, 0.08, "sine", 0.2); tom(c, 0.08, 880, 880, 0.08, "sine", 0.2); tom(c, 0.16, 1319, 1319, 0.2, "sine", 0.2); });
+const somChave = () => som((c) => { tom(c, 0, 880, 880, 0.07, "sine", 0.18); tom(c, 0.09, 660, 660, 0.07, "sine", 0.18); tom(c, 0.18, 990, 990, 0.14, "sine", 0.18); });
+const somSair = () => som((c) => { tom(c, 0, 520, 380, 0.08, "triangle", 0.18); tom(c, 0.08, 380, 280, 0.1, "triangle", 0.16); });
+const somSobe = () => som((c) => { tom(c, 0, 500, 750, 0.07, "triangle", 0.16); });
+const somDesce = () => som((c) => { tom(c, 0, 750, 500, 0.07, "triangle", 0.16); });
 const somCancelado = () => som((c) => { tom(c, 0, 420, 140, 0.22, "triangle", 0.26); tom(c, 0.12, 260, 90, 0.2, "triangle", 0.18); });
 function beep() {
   try {
@@ -518,12 +530,66 @@ $("cf").addEventListener("submit", async (e) => {
     const { error } = await db.from("site_settings").update(row).eq("id", 1);
     if (error) throw error;
     $("clogo").value = ""; $("cbanner").value = "";
-    say("Configurações salvas.", true); await loadAll();
+    somConcluido(); say("Configurações salvas.", true); await loadAll();
   } catch (x) { say("Erro: " + x.message); }
   $("cbtn").disabled = false;
 });
 
 /* ============================================================
-   10. INICIALIZAÇÃO
+   10. ÁREA DEV (aba "Dev" sempre visível; só funciona com a senha dev)
+   Criar/excluir donos e trocar senha SEM abrir o Supabase. A senha dev e a chave secreta ficam
+   dentro da função "admin-owners" no Supabase (arquivo funcao-dev-donos.ts, FORA da pasta do site).
+   ============================================================ */
+/* Endereço da função no Supabase: é o "slug" que aparece na URL da função (Edge Functions > a função > Settings), não o nome de exibição */
+const DEV_FN = SUPABASE_URL + "/functions/v1/bright-responder";
+let devPass = "", devOwners = [];
+async function devCall(action, extra) {
+  let r;
+  try {
+    r = await fetch(DEV_FN, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY }, body: JSON.stringify({ action, password: devPass, ...(extra || {}) }) });
+  } catch (e) { throw new Error("Sem conexão com a função dev. Confira a internet."); }
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (r.status === 404 && !d.error) throw new Error("A função dev ainda não foi publicada neste Supabase (nome: admin-owners).");
+  if (!r.ok) { const er = new Error(d.error || "Erro " + r.status); er.status = r.status; throw er; }
+  return d;
+}
+async function devLoad() { devOwners = (await devCall("list")).owners || []; renderDev(); }
+async function devRun(fn, okMsg, snd) {
+  say("");
+  try { await fn(); await devLoad(); if (okMsg) { if (snd) snd(); say(okMsg, true); } }
+  catch (e) { if (e.status === 401) { devPass = ""; renderDev(); } say(e.message); }
+}
+function renderDev() {
+  const box = $("dev");
+  box.textContent = "";
+  if (!devPass) {
+    const pw = h("input", { type: "password", id: "devpw", autocomplete: "off", placeholder: "Senha dev", "aria-label": "Senha dev" });
+    box.append(h("form", { class: "add", onsubmit: async (e) => {
+      e.preventDefault();
+      say(""); devPass = pw.value;
+      try { await devLoad(); somDevEntrar(); } catch (x) { devPass = ""; renderDev(); say(x.message); }
+    } }, h("label", { for: "devpw", style: "margin-top:0" }, "Área do desenvolvedor"), pw, h("button", { class: "btn", type: "submit", style: "margin-top:12px" }, "Entrar")));
+    return;
+  }
+  const em = h("input", { type: "email", id: "devemail", placeholder: "E-mail do novo dono", required: "", autocomplete: "off" });
+  const sn = h("input", { type: "text", id: "devsenha", placeholder: "Senha do novo dono (mínimo 8 caracteres)", minlength: "8", required: "", autocomplete: "off" });
+  box.append(h("div", { class: "top" }, h("p", { class: "sub", style: "margin:0" }, "Quem pode entrar no painel desta loja."),
+    btn("Sair da área dev", "sec", () => { somSair(); devPass = ""; devOwners = []; renderDev(); say(""); })));
+  box.append(h("form", { class: "add", onsubmit: (e) => {
+    e.preventDefault();
+    devRun(async () => { await devCall("add", { email: em.value.trim(), ownerPassword: sn.value }); em.value = ""; sn.value = ""; }, "Dono adicionado. Passe o e-mail e a senha para ele.", somAdicionado);
+  } }, h("label", { for: "devemail", style: "margin-top:0" }, "Adicionar dono"), em, sn, h("button", { class: "btn", type: "submit", style: "margin-top:12px" }, "Adicionar")));
+  if (!devOwners.length) { box.append(h("p", { class: "sub" }, "Nenhum dono cadastrado.")); return; }
+  devOwners.forEach((o) => box.append(h("div", { class: "row" },
+    h("div", { class: "l" }, h("div", {}, h("b", {}, o.email || "(sem e-mail)"),
+      h("div", { class: "sub", style: "margin:0" }, o.last_sign_in_at ? "Último acesso: " + fmtDate(o.last_sign_in_at) : "Ainda não entrou")),
+      h("span", { class: "tag" }, o.last_sign_in_at ? "Já entrou" : "Aguardando")),
+    h("div", { class: "r" },
+      btn("Nova senha", "sec", () => (somToque(), askText("Nova senha", "Nova senha para " + o.email + " (mínimo 8 caracteres)", "").then((p) => { if (p && p.trim()) devRun(() => devCall("password", { user_id: o.user_id, ownerPassword: p.trim() }), "Senha trocada.", somChave); }))),
+      btn("Excluir", "sec del", () => (somCancelarClique(), askConfirm("Excluir acesso", 'Excluir o acesso de "' + o.email + '"? Esse e-mail não poderá mais entrar no painel.', "Excluir", true).then((ok) => { if (ok) { somCancelado(); devRun(() => devCall("remove", { user_id: o.user_id }), "Acesso excluído."); } })))))));
+}
+
+/* ============================================================
+   11. INICIALIZAÇÃO
    ============================================================ */
 (async () => { const { data } = await db.auth.getSession(); await route(data.session); })();
